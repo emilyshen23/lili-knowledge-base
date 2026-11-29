@@ -1,0 +1,792 @@
+// Emily's library — front end. Talks to the /api routes; all data lives in Postgres + Vercel Blob.
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const enc = encodeURIComponent;
+const P = {
+  plus: 'M12 5v14M5 12h14', grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', inbox: 'M4 13h4l2 3h4l2-3h4M6 5h12l2 8v6H4v-6z',
+  img: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01', book: 'M5 4h10a4 4 0 014 4v12H9a4 4 0 01-4-4zM9 4v16', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 20a8 8 0 0116 0',
+  bulb: 'M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0012 3z', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
+  folder: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z', stack: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', chat: 'M4 5h16v11H8l-4 4z',
+  pulse: 'M3 12h4l2-6 4 12 2-6h6', pages: 'M5 3h10l4 4v14H5zM15 3v4h4', check: 'M5 12l5 5 9-10', refresh: 'M20 11a8 8 0 10-2.3 5.7M20 4v7h-7',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z',
+};
+const I = (n, cls = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${cls}"><path d="${P[n]}"/></svg>`;
+const TYPES = { reference: 'References', resource: 'Resources', person: 'People', idea: 'Ideas', workflow: 'Workflows' };
+const TYPE1 = { reference: 'Reference', resource: 'Resource', person: 'Person / portfolio', idea: 'Idea', workflow: 'Workflow' };
+const TICON = { reference: 'img', resource: 'book', person: 'user', idea: 'bulb', workflow: 'list' };
+const TSUB = { reference: 'Visual, motion and UI examples to look at', resource: 'Tools, sites, articles and talks', person: 'Designers and their portfolios', idea: 'Your own thoughts and sparks', workflow: 'Process docs and checklists you reuse' };
+const DISC = ['visual', 'motion', 'interaction', 'typography', 'illustration', '3d', 'branding', 'ux-writing'];
+const PLAT = ['mobile', 'web', 'desktop', 'watch', 'vr'];
+const LBL = (v) => ({ '3d': '3D', 'ux-writing': 'UX writing', vr: 'VR' }[v] || v[0].toUpperCase() + v.slice(1));
+const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const domain = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const isHttps = (u) => /^https:\/\//i.test(u || '');
+const safeSrc = (u) => (typeof u === 'string' && /^(https:\/\/|\/)/.test(u) ? esc(u) : '');
+
+let items = [], folders = [], loaded = false, cfg = { ai: false };
+const st = { view: 'all', star: false, folder: null, pat: null, disc: null, plat: null, tag: null, status: 'any', q: '', sort: 'new' };
+let sel = new Set(), openId = null, editFolder = null, newFolderParent = null, dragIds = null, staged = [], editingBody = false;
+
+const byId = (id) => items.find((i) => i.id === id);
+const fById = (id) => (id ? folders.find((f) => f.id === id) : null);
+const kids = (p) => folders.filter((f) => (f.parent || '') === (p || '')).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(String(b.name)));
+function desc(id) { const out = new Set([id]); let grew = true; while (grew) { grew = false; for (const f of folders) if (f.parent && out.has(f.parent) && !out.has(f.id)) { out.add(f.id); grew = true; } } return out; }
+function fchain(id) { const c = []; let f = fById(id), g = 0; while (f && g++ < 12) { c.unshift(f); f = fById(f.parent); } return c; }
+function pathOf(it) {
+  if (fById(it.folder)) return fchain(it.folder).map((f) => slug(f.name)).join('/');
+  const p = [(TYPES[it.type] || 'Resources').toLowerCase()];
+  if (it.platforms && it.platforms[0]) p.push(it.platforms[0]);
+  if (it.pattern) p.push(slug(it.pattern)); else if (it.disciplines && it.disciplines[0]) p.push(it.disciplines[0]);
+  return p.join('/');
+}
+function folderOpts(selected, lead) {
+  let h = lead;
+  const walk = (p, d) => { if (d > 8) return; for (const f of kids(p)) { h += `<option value="${esc(f.id)}" ${f.id === selected ? 'selected' : ''}>${' '.repeat(d)}${esc(f.name)}</option>`; walk(f.id, d + 1); } };
+  walk('', 0);
+  return h;
+}
+
+let tt;
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2800); }
+
+/* ---------- server ---------- */
+async function api(path, opt = {}) {
+  const init = { method: opt.method || 'GET', credentials: 'same-origin', headers: {} };
+  if (opt.raw) { init.body = opt.raw; init.headers = opt.headers || {}; }
+  else if (opt.body !== undefined) { init.body = JSON.stringify(opt.body); init.headers['content-type'] = 'application/json'; }
+  let res;
+  try { res = await fetch(path, init); } catch { throw { code: 'network', message: 'You seem to be offline' }; }
+  if (res.status === 401 && !path.startsWith('/api/session')) { showLogin(true); throw { code: 'auth', message: 'Signed out' }; }
+  let data = null;
+  try { data = await res.json(); } catch {}
+  if (!res.ok) throw { code: res.status, message: (data && data.error) || 'Something went wrong' };
+  return data;
+}
+function setItem(it) { const i = items.findIndex((x) => x.id === it.id); if (i >= 0) items[i] = it; else items.unshift(it); }
+const wq = {};
+function save(id, patch) {
+  const it = byId(id);
+  if (it) setItem({ ...it, ...patch });
+  renderAll();
+  wq[id] = (wq[id] || Promise.resolve())
+    .then(() => api(`/api/item?id=${enc(id)}`, { method: 'PATCH', body: patch }))
+    .then((r) => { if (r && r.item) { setItem(r.item); renderAll(); } })
+    .catch((e) => { if (e.code !== 'auth') toast(e.message || 'Couldn’t save that change'); });
+  return wq[id];
+}
+
+/* ---------- background jobs: previews + Claude filing, one at a time ---------- */
+const jobs = [];
+let running = false, previewPaused = false;
+function enqueue(kind, id, mode) {
+  if (kind === 'preview' && previewPaused && !mode) return;
+  if (jobs.some((j) => j.kind === kind && j.id === id)) return;
+  jobs.push({ kind, id, mode });
+  renderJobs();
+  run();
+}
+function renderJobs() {
+  const p = jobs.filter((j) => j.kind === 'preview').length, f = jobs.filter((j) => j.kind === 'enrich').length;
+  const busy = running || jobs.length;
+  $('#jobs').classList.toggle('on', !!busy);
+  $('#jobsT').textContent = [f || (running && !p) ? 'Claude is filing' : '', p ? `fetching previews · ${p} left` : ''].filter(Boolean).join(' · ') || 'Working…';
+}
+async function run() {
+  if (running) return;
+  running = true;
+  while (jobs.length) {
+    const j = jobs.shift();
+    renderJobs();
+    try {
+      if (j.kind === 'preview') {
+        const r = await api(`/api/preview?id=${enc(j.id)}${j.mode ? '&mode=' + j.mode : ''}`, { method: 'POST' });
+        setItem(r.item);
+        if (r.rateLimited) {
+          previewPaused = true;
+          for (let i = jobs.length - 1; i >= 0; i--) if (jobs[i].kind === 'preview' && !jobs[i].mode) jobs.splice(i, 1);
+          toast('Hit today’s free screenshot limit. The rest load on a later visit');
+        } else if (j.mode && !(r.item.media || []).length) toast('Couldn’t get a preview for that page');
+      } else {
+        const r = await api(`/api/enrich?id=${enc(j.id)}`, { method: 'POST' });
+        setItem(r.item);
+        if (r.ai === false) cfg.ai = false;
+        if (r.error) toast(r.error);
+      }
+    } catch (e) {
+      if (e.code === 'auth') { jobs.length = 0; break; }
+      const it = byId(j.id);
+      if (j.kind === 'enrich' && it && it.state === 'filing') setItem({ ...it, state: '' });
+      if (e.code !== 404) toast(e.message || 'A background task failed');
+    }
+    renderAll();
+  }
+  running = false;
+  renderJobs();
+}
+function queueBackgroundWork() {
+  for (const it of items) if (it.state === 'filing') enqueue('enrich', it.id);
+  // Starred and vetted first so the cards you care about get images soonest.
+  const need = items.filter((it) => it.url && it.preview === 'pending' && !(it.media || []).length);
+  need.sort((a, b) => (b.star ? 1 : 0) - (a.star ? 1 : 0));
+  for (const it of need) enqueue('preview', it.id);
+}
+
+/* ---------- filtering ---------- */
+function hay(it) { return [it.title, it.summary, it.body, it.url, it.pattern, (it.tags || []).join(' '), fchain(it.folder).map((f) => f.name).join(' ')].join(' ').toLowerCase(); }
+function visible(ignoreTag) {
+  const fset = st.folder ? desc(st.folder) : null, words = st.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const r = items.filter((it) =>
+    (st.view === 'all' || it.type === st.view) && (!st.star || it.star) && (!fset || fset.has(it.folder)) && (!st.pat || it.pattern === st.pat) &&
+    (!st.disc || (it.disciplines || []).includes(st.disc)) && (!st.plat || (it.platforms || []).includes(st.plat)) &&
+    (ignoreTag || !st.tag || (it.tags || []).includes(st.tag)) && (st.status === 'any' || (it.status || 'review') === st.status) &&
+    (!words.length || words.every((w) => hay(it).includes(w))));
+  r.sort(st.sort === 'old' ? (a, b) => (a.createdAt || 0) - (b.createdAt || 0) : st.sort === 'az' ? (a, b) => String(a.title || '').localeCompare(String(b.title || '')) : (a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  return r;
+}
+const plainView = () => !st.folder && !st.pat && !st.star;
+
+/* ---------- sidebar ---------- */
+const navBtn = (attrs, icon, name, count, on, iconCls = '') => `<button class="nav ${on ? 'on' : ''}" ${attrs}>${I(icon, iconCls)}<span class="nm">${esc(name)}</span>${count != null ? `<span class="ct">${count}</span>` : ''}</button>`;
+function tree(p, d) {
+  if (d > 8) return '';
+  return kids(p).map((f) => {
+    const ds = desc(f.id), n = items.filter((i) => ds.has(i.folder)).length;
+    const row = editFolder === f.id
+      ? `<div class="fold" style="--d:${d}"><input class="finput" id="renF" data-id="${esc(f.id)}" value="${esc(f.name)}" aria-label="Folder name"></div>`
+      : `<div class="fold" style="--d:${d}" data-drop="${esc(f.id)}">${navBtn(`data-folder="${esc(f.id)}"`, 'folder', f.name, n, st.folder === f.id)}<button class="fmenu" data-fmenu="${esc(f.id)}" aria-label="Options for ${esc(f.name)}">···</button></div>`;
+    const add = newFolderParent === f.id ? `<div class="fold" style="--d:${d + 1}"><input class="finput" id="newF" placeholder="Subfolder name" aria-label="New subfolder name"></div>` : '';
+    return row + tree(f.id, d + 1) + add;
+  }).join('');
+}
+function renderSide() {
+  const a = document.activeElement;
+  if (a && (a.id === 'newF' || a.id === 'renF')) return;
+  const c = (t) => items.filter((i) => i.type === t).length;
+  const rev = items.filter((i) => (i.status || 'review') === 'review').length, starred = items.filter((i) => i.star).length;
+  let h = `<div class="brand"><div class="logo">E</div>library</div>`;
+  h += `<button class="nav" data-act="add">${I('plus')}<span class="nm">Quick add</span><span class="kbd">⌘K</span></button>`;
+  h += navBtn('data-home="1"', 'grid', 'All items', items.length, plainView() && st.view === 'all' && st.status === 'any');
+  h += navBtn('data-star="1"', 'star', 'Try soon', starred, st.star && !st.folder && !st.pat, 'starI');
+  h += navBtn('data-review="1"', 'inbox', 'To review', rev, plainView() && st.view === 'all' && st.status === 'review');
+  h += `<div class="grp">Library</div>`;
+  for (const t in TYPES) h += navBtn(`data-view="${t}"`, TICON[t], TYPES[t], c(t), plainView() && st.view === t);
+  h += `<div class="grp">Folders<button data-act="newfolder" aria-label="New folder" title="New folder">${I('plus')}</button></div>`;
+  h += tree('', 0);
+  if (newFolderParent === '') h += `<div class="fold"><input class="finput" id="newF" placeholder="Folder name" aria-label="New folder name"></div>`;
+  if (!folders.length && newFolderParent === null) h += `<p class="hint">Make folders, then drag cards onto them.</p>`;
+  const pats = {};
+  items.forEach((i) => { if (i.pattern) pats[i.pattern] = (pats[i.pattern] || 0) + 1; });
+  const pl = Object.entries(pats).sort((x, y) => y[1] - x[1]);
+  if (pl.length) h += `<div class="grp">Collections</div>` + pl.slice(0, 30).map(([p, n]) => navBtn(`data-pat="${esc(p)}"`, 'stack', p, n, st.pat === p)).join('');
+  h += `<div class="grp">Wiki</div>` + [['chat', 'Ask'], ['pulse', 'Health'], ['pages', 'All pages']].map(([i, n]) => `<button class="nav" disabled>${I(i)}<span class="nm">${n}</span><span class="soon">Soon</span></button>`).join('');
+  h += `<div class="side-foot"><button data-act="logout">Sign out</button></div>`;
+  $('#side').innerHTML = h;
+  const inp = $('#newF') || $('#renF');
+  if (inp) { inp.focus(); if (inp.id === 'renF') inp.select(); }
+}
+
+/* ---------- header, facets, grid ---------- */
+function renderHead() {
+  const f = fById(st.folder);
+  $('#title').textContent = f ? f.name : st.pat ? st.pat : st.star ? 'Try soon' : st.view === 'all' ? (st.status === 'review' ? 'To review' : st.status === 'vetted' ? 'Vetted' : 'All items') : TYPES[st.view];
+  $('#sub').textContent = f ? fchain(f.id).map((x) => x.name).join(' / ') : st.pat ? 'Collection, sorted by Claude' : st.star ? 'Starred to try out soon' : st.view !== 'all' ? TSUB[st.view] : st.status === 'review' ? 'Saved for later, not looked through yet' : st.status === 'vetted' ? 'Looked through and worth referencing' : 'Everything in your library';
+  $('#count').textContent = loaded ? visible().length : '';
+  document.querySelectorAll('#stSeg button').forEach((b) => b.classList.toggle('on', b.dataset.s === st.status));
+  $('#tagBtn').classList.toggle('primary', !!st.tag);
+}
+function renderFacets() {
+  let h = `<button class="chip ${!st.disc && !st.plat ? 'on' : ''}" data-fx="clear">Everything</button>`;
+  h += DISC.map((d) => `<button class="chip ${st.disc === d ? 'on' : ''}" data-disc="${d}">${LBL(d)}</button>`).join('');
+  h += `<span class="div"></span>` + PLAT.map((p) => `<button class="chip ${st.plat === p ? 'on' : ''}" data-plat="${p}">${LBL(p)}</button>`).join('');
+  if (st.tag) h += `<span class="div"></span><button class="chip on" data-fx="untag">#${esc(st.tag)} ×</button>`;
+  $('#facets').innerHTML = h;
+}
+function mediaHtml(it) {
+  const m = it.media || [], f = m[0];
+  let h;
+  if (f && safeSrc(f.url)) h = f.kind === 'video'
+    ? `<video src="${safeSrc(f.url)}" ${safeSrc(f.poster) ? `poster="${safeSrc(f.poster)}"` : ''} muted loop playsinline preload="metadata"></video>`
+    : `<img src="${safeSrc(f.url)}" alt="" loading="lazy">`;
+  else if (it.body && (it.type === 'workflow' || it.body.length > 160)) h = `<div class="doc">${esc(it.body.slice(0, 420))}</div>`;
+  else h = `<div class="ph ${it.preview === 'pending' && it.url ? 'loading' : ''}"><b>${esc((it.title || it.source || '?')[0])}</b>${esc(it.source || (it.url ? '' : 'No link yet'))}</div>`;
+  return h + (m.length > 1 ? `<span class="n">+${m.length - 1}</span>` : '');
+}
+function card(it) {
+  const v = it.status === 'vetted', wait = it.state === 'filing', tags = it.tags || [];
+  return `<article class="card ${sel.has(it.id) ? 'picked' : ''}" data-id="${esc(it.id)}" draggable="true" tabindex="0" aria-label="${esc(it.title || 'Untitled')}">
+  <div class="path">${it.star ? '<span class="st" title="Try soon">★</span>' : ''}${v ? '<span class="sq" title="Vetted"></span>' : ''}<span title="${esc(pathOf(it))}">${esc(pathOf(it).split('/').slice(-2).join('/'))}</span></div>
+  <div class="acts">
+    <button data-a="star" class="${it.star ? 'on' : ''}" title="${it.star ? 'Remove from Try soon' : 'Try soon'}" aria-label="${it.star ? 'Remove from Try soon' : 'Add to Try soon'}">${I('star')}</button>
+    <button data-a="vet" title="${v ? 'Move to To review' : 'Mark vetted'}" aria-label="${v ? 'Move to To review' : 'Mark vetted'}">${I(v ? 'inbox' : 'check')}</button>
+    <button data-a="refile" title="Re-file with Claude" aria-label="Re-file with Claude">${I('refresh')}</button>
+    <button data-a="del" title="Delete" aria-label="Delete">${I('trash')}</button>
+  </div>
+  <h3>${esc(it.title || 'Untitled')}</h3>
+  <div class="media">${mediaHtml(it)}<button class="pick" data-a="pick" aria-label="Select">${I('check')}</button></div>
+  <p class="sum ${wait ? 'wait' : ''}">${wait ? 'Claude is filing this…' : esc(it.summary || '')}</p>
+  <div class="foot">${tags.slice(0, 2).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}${tags.length > 2 ? `<span>+${tags.length - 2}</span>` : ''}<span class="dom">${esc(it.source || '')}</span></div>
+</article>`;
+}
+function renderGrid() {
+  const g = $('#grid');
+  const portfolioView = st.view === 'person' || fchain(st.folder).some((f) => /portfolio/i.test(f.name));
+  g.classList.toggle('wide', portfolioView);
+  if (!loaded) { g.innerHTML = '<div class="sk"></div>'.repeat(8); return; }
+  const list = visible();
+  if (!list.length) {
+    g.innerHTML = items.length
+      ? `<div class="empty"><b>Nothing matches</b>Try clearing a filter or the search.</div>`
+      : `<div class="empty"><b>Your library is empty</b><span>Press ⌘K, or paste a screenshot or link anywhere on this page.</span><button class="btn primary" data-seed="1">Load my starter library</button><span class="hint">Design resources, DialKit, and your portfolio list with your notes</span></div>`;
+    return;
+  }
+  g.innerHTML = list.map(card).join('');
+}
+function renderBulk() {
+  document.body.classList.toggle('selecting', sel.size > 0);
+  $('#bulk').classList.toggle('on', sel.size > 0);
+  $('#bulkN').textContent = `${sel.size} selected`;
+  $('#bulkMove').innerHTML = folderOpts(null, '<option value="__">Move to folder…</option><option value="">No folder</option>');
+}
+function busyInDrawer() { const a = document.activeElement; return a && $('#drawer').contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName); }
+function renderAll() { renderSide(); renderHead(); renderFacets(); renderGrid(); renderBulk(); if (openId && !busyInDrawer() && !editingBody) renderDetail(); }
+function setHash() {
+  const h = st.star ? 'try-soon' : st.status === 'review' && st.view === 'all' ? 'to-review' : st.view === 'all' ? '' : st.view;
+  try { history.replaceState(null, '', h ? '#' + h : location.pathname + location.search); } catch {}
+}
+function readHash() {
+  const h = location.hash.slice(1);
+  if (h === 'to-review') { st.view = 'all'; st.status = 'review'; } else if (h === 'try-soon') st.star = true; else if (TYPES[h]) st.view = h;
+}
+
+/* ---------- uploads ---------- */
+const MAX = 4_400_000;
+async function shrinkImage(file) {
+  if (file.type === 'image/gif' || file.size <= 3_500_000) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const s = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    for (const q of [0.9, 0.78, 0.65]) {
+      const b = await new Promise((r) => c.toBlob(r, 'image/webp', q));
+      if (b && b.size <= MAX) return b;
+    }
+  } catch {}
+  return file;
+}
+function frameOf(file) {
+  return new Promise((res) => {
+    const v = document.createElement('video'), url = URL.createObjectURL(file);
+    let done = false;
+    const fin = (b) => { if (done) return; done = true; URL.revokeObjectURL(url); res(b); };
+    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+    v.onloadeddata = () => { try { v.currentTime = Math.min(1, (v.duration || 3) / 3); } catch { fin(null); } };
+    v.onseeked = () => {
+      try {
+        const s = Math.min(1, 1280 / (v.videoWidth || 1280)), c = document.createElement('canvas');
+        c.width = Math.round((v.videoWidth || 1280) * s); c.height = Math.round((v.videoHeight || 720) * s);
+        c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+        c.toBlob((b) => fin(b), 'image/jpeg', 0.85);
+      } catch { fin(null); }
+    };
+    v.onerror = () => fin(null);
+    setTimeout(() => fin(null), 8000);
+  });
+}
+async function upload(blob, name) {
+  if (blob.size > MAX) throw { message: `${name} is over 4.4 MB. Trim it or export a smaller file` };
+  const r = await api('/api/upload', { method: 'POST', raw: blob, headers: { 'content-type': blob.type || 'application/octet-stream', 'x-filename': enc(name) } });
+  return r.url;
+}
+async function uploadFiles(files) {
+  const media = [];
+  for (const f of files) {
+    try {
+      if (f.type.startsWith('video/')) {
+        const frame = await frameOf(f);
+        const url = await upload(f, f.name || 'recording');
+        const poster = frame ? await upload(frame, (f.name || 'recording') + '-poster').catch(() => '') : '';
+        media.push({ url, kind: 'video', ...(poster ? { poster } : {}), source: 'upload' });
+      } else {
+        const img = await shrinkImage(f);
+        media.push({ url: await upload(img, f.name || 'image'), kind: 'image', source: 'upload' });
+      }
+    } catch (e) {
+      if (e.code === 'auth') throw e;
+      toast(e.message || `Couldn’t upload ${f.name || 'a file'}`);
+    }
+  }
+  return media;
+}
+
+/* ---------- create / delete / move ---------- */
+async function createItem(g, opts) {
+  const media = g.files.length ? await uploadFiles(g.files) : [];
+  const type = opts.type !== 'auto' ? opts.type : media.length ? 'reference' : g.url ? 'resource' : g.body.length > 400 ? 'workflow' : 'idea';
+  const r = await api('/api/items', { method: 'POST', body: {
+    url: g.url, body: g.body, type, typeLocked: opts.type !== 'auto',
+    folder: opts.folder === 'auto' ? '' : opts.folder, folderLocked: opts.folder !== 'auto',
+    status: opts.vetted ? 'vetted' : 'review', star: opts.star, media,
+  } });
+  setItem(r.item);
+  renderAll();
+  if (r.item.preview === 'pending') enqueue('preview', r.item.id);
+  if (r.item.state === 'filing') enqueue('enrich', r.item.id);
+  return r.item;
+}
+async function deleteItems(ids) {
+  let n = 0;
+  for (const id of ids) {
+    try { await api(`/api/item?id=${enc(id)}`, { method: 'DELETE' }); } catch (e) { if (e.code === 'auth') return; toast(e.message); continue; }
+    items = items.filter((i) => i.id !== id);
+    sel.delete(id);
+    if (openId === id) closeDetail();
+    n++;
+  }
+  renderAll();
+  if (n) toast(n > 1 ? `Deleted ${n} items` : 'Deleted');
+}
+function moveItems(ids, folder) {
+  for (const id of ids) save(id, { folder, folderLocked: true });
+  const f = fById(folder);
+  toast(`Moved ${ids.length > 1 ? ids.length + ' items ' : ''}to ${f ? f.name : 'no folder'}`);
+}
+
+/* ---------- folders ---------- */
+async function addFolder(name, parent) {
+  try { const r = await api('/api/folders', { method: 'POST', body: { name, parent: parent || '' } }); folders.push(r.folder); renderAll(); }
+  catch (e) { if (e.code !== 'auth') toast(e.message); }
+}
+async function renameFolder(id, name) {
+  const f = fById(id);
+  if (f) f.name = name;
+  renderAll();
+  try { await api(`/api/folders?id=${enc(id)}`, { method: 'PATCH', body: { name } }); } catch (e) { if (e.code !== 'auth') toast(e.message); }
+}
+async function deleteFolder(id) {
+  const f = fById(id);
+  try { await api(`/api/folders?id=${enc(id)}`, { method: 'DELETE' }); } catch (e) { if (e.code !== 'auth') toast(e.message); return; }
+  if (st.folder === id) st.folder = null;
+  await refresh();
+  toast(`Deleted “${f ? f.name : 'folder'}”. Its items moved up a level`);
+}
+function openPop(html, anchor) {
+  const p = $('#pop');
+  p.innerHTML = html;
+  p.classList.add('open');
+  const r = anchor.getBoundingClientRect(), w = Math.max(p.offsetWidth, 180);
+  p.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+  const top = r.bottom + 6;
+  p.style.top = (top + p.offsetHeight > innerHeight - 8 ? Math.max(8, r.top - p.offsetHeight - 6) : top) + 'px';
+}
+const closePop = () => { $('#pop').classList.remove('open'); $('#pop').innerHTML = ''; };
+
+/* ---------- quick add ---------- */
+function renderThumbs() { $('#thumbs').innerHTML = staged.map((s, i) => `<div class="th">${s.file.type.startsWith('video/') ? `<video src="${s.url}" muted></video>` : `<img src="${s.url}" alt="">`}<button data-rm="${i}" aria-label="Remove">×</button></div>`).join(''); }
+function addStaged(files) { for (const f of files) if (/^(image|video)\//.test(f.type)) staged.push({ file: f, url: URL.createObjectURL(f) }); renderThumbs(); }
+function openAdd(o = {}) {
+  if (!$('#scrim').classList.contains('open')) {
+    $('#aLinks').value = ''; $('#aText').value = ''; $('#aType').value = 'auto'; $('#aVet').checked = false; $('#aStar').checked = st.star;
+    staged.forEach((s) => URL.revokeObjectURL(s.url)); staged = [];
+  }
+  $('#aFolder').innerHTML = folderOpts(st.folder || '', `<option value="auto">Folder: ${cfg.ai ? 'let Claude sort' : 'none'}</option><option value="">No folder</option>`);
+  if (st.folder) $('#aFolder').value = st.folder;
+  $('#aHint').textContent = cfg.ai
+    ? 'Claude files each item: title, summary, tags, collection and folder. Links get a preview image automatically.'
+    : 'Links get a preview image automatically. Add ANTHROPIC_API_KEY in Vercel to have Claude file items for you.';
+  if (o.links) $('#aLinks').value = ($('#aLinks').value ? $('#aLinks').value + '\n' : '') + o.links;
+  if (o.files) addStaged(o.files); else renderThumbs();
+  $('#scrim').classList.add('open');
+  setTimeout(() => $('#aLinks').focus(), 0);
+}
+const closeAdd = () => $('#scrim').classList.remove('open');
+async function submitAdd() {
+  const raw = $('#aLinks').value.trim(), links = raw.split(/\s+/).filter((s) => /^https?:\/\/\S+\.\S+/i.test(s));
+  const text = $('#aText').value.trim(), files = staged.map((s) => s.file);
+  const opts = { type: $('#aType').value, folder: $('#aFolder').value, vetted: $('#aVet').checked, star: $('#aStar').checked };
+  if (raw && !links.length && !text && !files.length) return toast('That doesn’t look like a link');
+  if (!links.length && !files.length && !text) return toast('Add a link, a file or some text');
+  closeAdd();
+  const groups = [];
+  if (links.length <= 1) groups.push({ url: links[0] || '', files, body: text });
+  else {
+    const shortNote = text.length < 300 ? text : '';
+    links.forEach((u) => groups.push({ url: u, files: [], body: shortNote }));
+    if (files.length || (text && !shortNote)) groups.push({ url: '', files, body: shortNote ? '' : text });
+  }
+  staged = [];
+  toast(groups.length > 1 ? `Saving ${groups.length} items…` : 'Saving…');
+  let n = 0;
+  for (const g of groups) {
+    try { await createItem(g, opts); n++; } catch (e) { if (e.code === 'auth') return; toast(e.message || 'Couldn’t save that item'); }
+  }
+  if (n) toast(n > 1 ? `Saved ${n} items` : 'Saved');
+}
+
+/* ---------- detail drawer ---------- */
+function md(src) {
+  const inl = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  let out = '', list = null, code = false, buf = [];
+  const close = () => { if (list) { out += `</${list}>`; list = null; } };
+  for (const line of String(src).split('\n')) {
+    if (/^\s*```/.test(line)) { if (code) { out += `<pre><code>${esc(buf.join('\n'))}</code></pre>`; buf = []; code = false; } else { close(); code = true; } continue; }
+    if (code) { buf.push(line); continue; }
+    let m;
+    if ((m = line.match(/^\s*(#{1,3})\s+(.*)/))) { close(); out += `<h${m[1].length + 1}>${inl(m[2])}</h${m[1].length + 1}>`; }
+    else if ((m = line.match(/^\s*[-*•]\s+\[([ xX])\]\s+(.*)/))) { if (list !== 'ul') { close(); out += '<ul>'; list = 'ul'; } out += `<li class="task"><input type="checkbox" disabled ${m[1].trim() ? 'checked' : ''}>${inl(m[2])}</li>`; }
+    else if ((m = line.match(/^\s*[-*•◦▪]\s+(.*)/))) { if (list !== 'ul') { close(); out += '<ul>'; list = 'ul'; } out += `<li>${inl(m[1])}</li>`; }
+    else if ((m = line.match(/^\s*\d+[.)]\s+(.*)/))) { if (list !== 'ol') { close(); out += '<ol>'; list = 'ol'; } out += `<li>${inl(m[1])}</li>`; }
+    else if (!line.trim()) close();
+    else { close(); out += `<p>${inl(line)}</p>`; }
+  }
+  if (code) out += `<pre><code>${esc(buf.join('\n'))}</code></pre>`;
+  close();
+  return out;
+}
+function renderDetail() {
+  const it = byId(openId), dr = $('#drawer');
+  if (!it) { closeDetail(); return; }
+  const v = it.status === 'vetted', pats = [...new Set(items.map((i) => i.pattern).filter(Boolean))];
+  const gal = (it.media || []).map((m, i) => safeSrc(m.url) ? `<div class="gi">${m.kind === 'video' ? `<video src="${safeSrc(m.url)}" ${safeSrc(m.poster) ? `poster="${safeSrc(m.poster)}"` : ''} controls loop muted playsinline></video>` : `<img src="${safeSrc(m.url)}" alt="">`}<button class="btn" data-rmm="${i}">Remove</button></div>` : '').join('');
+  dr.innerHTML = `<div class="dtop"><span class="meta">${esc(pathOf(it))}</span><div class="dacts">${isHttps(it.url) ? `<a class="btn" href="${esc(it.url)}" target="_blank" rel="noopener">Open ↗</a>` : ''}<button class="btn" data-d="refile">${I('refresh')}Re-file</button><button class="btn danger" data-d="del" aria-label="Delete">${I('trash')}</button><button class="btn" data-d="close" aria-label="Close">Esc</button></div></div>
+  <input class="dtitle" id="dTitle" value="${esc(it.title || '')}" placeholder="Untitled" aria-label="Title">
+  <div class="mrow"><div class="seg"><button data-ds="vetted" class="${v ? 'on' : ''}">Vetted</button><button data-ds="review" class="${v ? '' : 'on'}">To review</button></div><button class="btn ${it.star ? 'starred' : ''}" data-d="star">${it.star ? '★ Try soon' : '☆ Try soon'}</button><span class="sp"></span>${it.url ? `<button class="btn" data-d="shot">${I('camera')}New screenshot</button>` : ''}<label class="btn">Add media<input type="file" id="dFiles" multiple accept="image/*,video/*" hidden></label></div>
+  ${gal ? `<div class="gal">${gal}</div>` : ''}
+  <div class="two"><label class="f">Folder<select class="sel-in" id="dFolder">${folderOpts(it.folder || '', '<option value="">No folder</option>')}</select></label><label class="f">Type<select class="sel-in" id="dType">${Object.keys(TYPES).map((t) => `<option value="${t}" ${t === it.type ? 'selected' : ''}>${TYPE1[t]}</option>`).join('')}</select></label></div>
+  <div class="two"><label class="f">Collection<input class="field" id="dPat" list="patList" value="${esc(it.pattern || '')}" placeholder="e.g. Success screens"><datalist id="patList">${pats.map((p) => `<option value="${esc(p)}">`).join('')}</datalist></label><label class="f">Link<input class="field" id="dUrl" value="${esc(it.url || '')}" placeholder="https://"></label></div>
+  <div class="lbl">Discipline</div><div class="chips">${DISC.map((d) => `<button class="chip ${(it.disciplines || []).includes(d) ? 'on' : ''}" data-dd="${d}">${LBL(d)}</button>`).join('')}</div>
+  <div class="lbl">Platform</div><div class="chips">${PLAT.map((p) => `<button class="chip ${(it.platforms || []).includes(p) ? 'on' : ''}" data-dp="${p}">${LBL(p)}</button>`).join('')}</div>
+  <label class="f">Summary<textarea class="field" id="dSum" rows="3">${esc(it.summary || '')}</textarea></label>
+  <label class="f">Tags<input class="field" id="dTags" value="${esc((it.tags || []).join(', '))}" placeholder="comma, separated"></label>
+  <div class="lbl">Notes and content<button class="link" data-d="edit">${it.body ? 'Edit' : 'Add'}</button></div>
+  <div id="dBody">${it.body ? `<div class="md">${md(it.body)}</div>` : '<p class="meta">Nothing yet.</p>'}</div>
+  <p class="meta">Added ${new Date(it.createdAt || Date.now()).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}${it.source ? ' · ' + esc(it.source) : ''}</p>`;
+}
+function openDetail(id) { openId = id; editingBody = false; renderDetail(); $('#drawer').classList.add('open'); $('#drawer').scrollTop = 0; }
+function closeDetail() { openId = null; editingBody = false; $('#drawer').classList.remove('open'); }
+
+/* ---------- events ---------- */
+const sideEl = $('#side');
+function closeMenu() { sideEl.classList.remove('open'); $('#veil').classList.remove('on'); }
+function go(patch) { Object.assign(st, { folder: null, pat: null, star: false }, patch); sel.clear(); setHash(); closeMenu(); renderAll(); scrollTo(0, 0); }
+sideEl.addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const d = b.dataset;
+  if (d.act === 'add') { closeMenu(); return openAdd(); }
+  if (d.act === 'newfolder') { newFolderParent = ''; editFolder = null; return renderSide(); }
+  if (d.act === 'logout') { await api('/api/session', { method: 'DELETE' }).catch(() => {}); return showLogin(false); }
+  if (d.fmenu) {
+    e.stopPropagation();
+    const f = fById(d.fmenu);
+    return openPop(`<button data-fp="rename" data-id="${esc(d.fmenu)}">Rename</button><button data-fp="sub" data-id="${esc(d.fmenu)}">New subfolder</button>${f && f.parent ? `<button data-fp="top" data-id="${esc(d.fmenu)}">Move to top level</button>` : ''}<button data-fp="del" data-id="${esc(d.fmenu)}" class="danger">Delete folder</button>`, b);
+  }
+  if (d.home) go({ view: 'all', status: 'any' });
+  else if (d.star) go({ view: 'all', star: true });
+  else if (d.review) go({ view: 'all', status: 'review' });
+  else if (d.view) go({ view: d.view });
+  else if (d.folder) go({ view: 'all', folder: d.folder });
+  else if (d.pat) go({ view: 'all', pat: d.pat });
+});
+sideEl.addEventListener('keydown', (e) => {
+  const t = e.target;
+  if (t.id !== 'newF' && t.id !== 'renF') return;
+  if (e.key === 'Enter') { e.preventDefault(); t.blur(); }
+  if (e.key === 'Escape') { t.value = t.id === 'renF' ? t.defaultValue : ''; t.blur(); }
+});
+sideEl.addEventListener('focusout', (e) => {
+  const t = e.target, name = (t.value || '').trim();
+  if (t.id === 'newF') { const p = newFolderParent; newFolderParent = null; setTimeout(renderSide); if (name) addFolder(name, p); }
+  else if (t.id === 'renF') { const id = t.dataset.id; editFolder = null; setTimeout(renderSide); if (name && name !== t.defaultValue) renameFolder(id, name); }
+});
+sideEl.addEventListener('dragover', (e) => {
+  const d = e.target.closest('[data-drop]');
+  if (!d || !dragIds) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  document.querySelectorAll('.fold.drop').forEach((x) => x !== d && x.classList.remove('drop'));
+  d.classList.add('drop');
+});
+sideEl.addEventListener('dragleave', (e) => { const d = e.target.closest('[data-drop]'); if (d && !d.contains(e.relatedTarget)) d.classList.remove('drop'); });
+sideEl.addEventListener('drop', (e) => {
+  const d = e.target.closest('[data-drop]');
+  if (!d || !dragIds) return;
+  e.preventDefault(); e.stopPropagation();
+  d.classList.remove('drop');
+  const ids = dragIds;
+  dragIds = null; sel.clear();
+  moveItems(ids, d.dataset.drop);
+});
+$('#pop').addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  e.stopPropagation();
+  const id = b.dataset.id, fp = b.dataset.fp;
+  if (fp === 'rename') { closePop(); editFolder = id; newFolderParent = null; renderSide(); }
+  else if (fp === 'sub') { closePop(); newFolderParent = id; editFolder = null; renderSide(); }
+  else if (fp === 'top') { closePop(); const f = fById(id); if (f) f.parent = ''; renderAll(); api(`/api/folders?id=${enc(id)}`, { method: 'PATCH', body: { parent: '' } }).catch((er) => toast(er.message)); }
+  else if (fp === 'del') {
+    if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Click again: items move up a level'; return; }
+    closePop(); await deleteFolder(id);
+  } else if (b.dataset.tag !== undefined) { st.tag = b.dataset.tag || null; closePop(); renderAll(); }
+});
+document.addEventListener('click', (e) => { if (!e.target.closest('#pop') && !e.target.closest('#tagBtn')) closePop(); });
+$('#menuBtn').onclick = () => { sideEl.classList.add('open'); $('#veil').classList.add('on'); };
+$('#veil').onclick = closeMenu;
+
+$('#stSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; st.status = b.dataset.s; setHash(); renderAll(); });
+$('#sort').onchange = (e) => { st.sort = e.target.value; renderGrid(); };
+$('#q').addEventListener('input', (e) => { st.q = e.target.value; renderHead(); renderGrid(); });
+$('#tagBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  if ($('#pop').classList.contains('open')) return closePop();
+  const counts = {};
+  visible(true).forEach((i) => (i.tags || []).forEach((t) => (counts[t] = (counts[t] || 0) + 1)));
+  const list = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 80);
+  openPop((st.tag ? `<button data-tag="">Clear tag filter</button>` : '') + (list.length ? list.map(([t, n]) => `<button data-tag="${esc(t)}" class="${st.tag === t ? 'on' : ''}"><span>${esc(t)}</span><span class="ct">${n}</span></button>`).join('') : '<p class="hint" style="padding:8px">No tags yet</p>'), e.currentTarget);
+});
+$('#facets').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.fx === 'clear') { st.disc = null; st.plat = null; }
+  else if (b.dataset.fx === 'untag') st.tag = null;
+  else if (b.dataset.disc) st.disc = st.disc === b.dataset.disc ? null : b.dataset.disc;
+  else if (b.dataset.plat) st.plat = st.plat === b.dataset.plat ? null : b.dataset.plat;
+  renderHead(); renderFacets(); renderGrid();
+});
+
+const grid = $('#grid');
+function toggleSel(id) {
+  sel.has(id) ? sel.delete(id) : sel.add(id);
+  const c = grid.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
+  if (c) c.classList.toggle('picked', sel.has(id));
+  renderBulk();
+}
+grid.addEventListener('click', async (e) => {
+  if (e.target.closest('[data-seed]')) {
+    const b = e.target.closest('[data-seed]');
+    b.disabled = true; b.textContent = 'Loading…';
+    try { await api('/api/seed', { method: 'POST' }); await refresh(); toast('Starter library loaded. Previews are loading in the background'); }
+    catch (er) { if (er.code !== 'auth') toast(er.message); b.disabled = false; b.textContent = 'Load my starter library'; }
+    return;
+  }
+  const c = e.target.closest('.card');
+  if (!c) return;
+  const id = c.dataset.id, it = byId(id), a = e.target.closest('[data-a]');
+  if (a) {
+    e.stopPropagation();
+    const k = a.dataset.a;
+    if (k === 'pick') return toggleSel(id);
+    if (k === 'star') return save(id, { star: !it.star });
+    if (k === 'vet') return save(id, { status: it.status === 'vetted' ? 'review' : 'vetted' });
+    if (k === 'refile') return refile(id);
+    if (k === 'del') {
+      if (!a.classList.contains('armed')) { a.classList.add('armed'); a.title = 'Click again to delete'; setTimeout(() => a.classList.remove('armed'), 3000); return; }
+      return deleteItems([id]);
+    }
+    return;
+  }
+  if (sel.size) return toggleSel(id);
+  openDetail(id);
+});
+function refile(id) {
+  if (!cfg.ai) return toast('Add ANTHROPIC_API_KEY in Vercel to turn on Claude filing');
+  const it = byId(id);
+  if (it) { setItem({ ...it, state: 'filing' }); renderAll(); }
+  enqueue('enrich', id);
+}
+grid.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.classList.contains('card')) openDetail(e.target.dataset.id); });
+grid.addEventListener('mouseover', (e) => { const c = e.target.closest('.card'); const v = c && c.querySelector('.media video'); if (v && v.paused) v.play().catch(() => {}); });
+grid.addEventListener('mouseout', (e) => { const c = e.target.closest('.card'); if (!c || c.contains(e.relatedTarget)) return; const v = c.querySelector('.media video'); if (v) v.pause(); });
+grid.addEventListener('dragstart', (e) => {
+  const c = e.target.closest('.card');
+  if (!c) return;
+  dragIds = sel.has(c.dataset.id) ? [...sel] : [c.dataset.id];
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', dragIds.join(','));
+});
+grid.addEventListener('dragend', () => { dragIds = null; document.querySelectorAll('.fold.drop').forEach((x) => x.classList.remove('drop')); });
+
+$('#bulk').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-b]');
+  if (!b) return;
+  const ids = [...sel], k = b.dataset.b;
+  if (k === 'clear') { sel.clear(); renderGrid(); renderBulk(); return; }
+  if (k === 'vetted' || k === 'review') { ids.forEach((id) => save(id, { status: k })); toast(`${ids.length} marked ${k === 'vetted' ? 'vetted' : 'to review'}`); sel.clear(); renderAll(); return; }
+  if (k === 'star') { ids.forEach((id) => save(id, { star: true })); toast(`${ids.length} added to Try soon`); sel.clear(); renderAll(); return; }
+  if (k === 'del') {
+    if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = `Delete ${ids.length}?`; setTimeout(() => { b.classList.remove('armed'); b.textContent = 'Delete'; }, 3000); return; }
+    b.classList.remove('armed'); b.textContent = 'Delete';
+    deleteItems(ids);
+  }
+});
+$('#bulkMove').onchange = (e) => { const v = e.target.value; if (v === '__') return; const ids = [...sel]; sel.clear(); moveItems(ids, v); };
+
+$('#scrim').addEventListener('click', (e) => {
+  if (e.target.id === 'scrim' || e.target.closest('[data-close]')) closeAdd();
+  const r = e.target.closest('[data-rm]');
+  if (r) { const s = staged.splice(+r.dataset.rm, 1)[0]; if (s) URL.revokeObjectURL(s.url); renderThumbs(); }
+});
+$('#aSave').onclick = submitAdd;
+$('#aFiles').onchange = (e) => { addStaged([...e.target.files]); e.target.value = ''; };
+const dz = $('#drop');
+dz.addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); dz.classList.add('hot'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('hot'));
+dz.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); dz.classList.remove('hot'); addStaged([...e.dataTransfer.files]); });
+
+const dr = $('#drawer');
+dr.addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (!b || !openId) return;
+  const it = byId(openId);
+  if (!it) return;
+  const d = b.dataset;
+  if (d.d === 'close') return closeDetail();
+  if (d.d === 'refile') { refile(it.id); return toast('Re-filing…'); }
+  if (d.d === 'star') return save(it.id, { star: !it.star });
+  if (d.d === 'shot') { enqueue('preview', it.id, 'screenshot'); return toast('Taking a new screenshot…'); }
+  if (d.d === 'del') {
+    if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Delete for good?'; return; }
+    return deleteItems([it.id]);
+  }
+  if (d.d === 'edit') {
+    editingBody = true;
+    $('#dBody').innerHTML = `<textarea class="field" id="dBodyIn" rows="14" placeholder="Paste a doc, write notes… # headings, - lists and - [ ] checkboxes work">${esc(it.body || '')}</textarea><div class="mrow" style="margin-top:8px"><span class="sp"></span><button class="btn primary" data-d="donebody">Done</button></div>`;
+    $('#dBodyIn').focus();
+    return;
+  }
+  if (d.d === 'donebody') { const v = $('#dBodyIn').value; editingBody = false; if (v !== (it.body || '')) save(it.id, { body: v }); else renderDetail(); return; }
+  if (d.ds) return save(it.id, { status: d.ds });
+  if (d.dd || d.dp) {
+    const key = d.dd ? 'disciplines' : 'platforms', v = d.dd || d.dp, cur = new Set(it[key] || []);
+    cur.has(v) ? cur.delete(v) : cur.add(v);
+    return save(it.id, { [key]: [...cur] });
+  }
+  if (d.rmm !== undefined) { const m = [...(it.media || [])]; m.splice(+d.rmm, 1); save(it.id, { media: m }); }
+});
+dr.addEventListener('change', async (e) => {
+  const t = e.target, it = byId(openId);
+  if (!it) return;
+  if (t.id === 'dTitle') save(it.id, { title: t.value.trim().slice(0, 120) });
+  else if (t.id === 'dSum') save(it.id, { summary: t.value.trim() });
+  else if (t.id === 'dTags') save(it.id, { tags: [...new Set(t.value.split(',').map(slug).filter(Boolean))].slice(0, 12) });
+  else if (t.id === 'dPat') save(it.id, { pattern: t.value.trim().slice(0, 40) });
+  else if (t.id === 'dUrl') {
+    const u = t.value.trim();
+    if (u && !/^https?:\/\//i.test(u)) return toast('Links need to start with https://');
+    await save(it.id, { url: u, preview: u ? 'pending' : 'none' });
+    if (u && !(byId(it.id).media || []).length) enqueue('preview', it.id);
+  }
+  else if (t.id === 'dType') save(it.id, { type: t.value, typeLocked: true });
+  else if (t.id === 'dFolder') save(it.id, { folder: t.value, folderLocked: true });
+  else if (t.id === 'dFiles') {
+    toast('Uploading…');
+    try { const add = await uploadFiles([...t.files]); if (add.length) save(it.id, { media: [...(it.media || []), ...add] }); } catch {}
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  const typing = /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '');
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (loaded) openAdd(); return; }
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && $('#scrim').classList.contains('open')) { e.preventDefault(); submitAdd(); return; }
+  if (e.key === '/' && !typing) { e.preventDefault(); $('#q').focus(); return; }
+  if (e.key === 'Escape') {
+    if ($('#pop').classList.contains('open')) return closePop();
+    if ($('#scrim').classList.contains('open')) return closeAdd();
+    if (openId && !typing) return closeDetail();
+    if (sel.size && !typing) { sel.clear(); renderGrid(); renderBulk(); }
+  }
+});
+document.addEventListener('paste', (e) => {
+  const cd = e.clipboardData;
+  if (!cd || !loaded || $('#login').classList.contains('on')) return;
+  const files = [...cd.files].filter((f) => /^(image|video)\//.test(f.type)), inModal = $('#scrim').classList.contains('open');
+  if (files.length) { e.preventDefault(); if (inModal) addStaged(files); else openAdd({ files }); return; }
+  if (inModal || (e.target.closest && e.target.closest('input,textarea'))) return;
+  const t = (cd.getData('text') || '').trim();
+  if (/^https?:\/\//i.test(t)) { e.preventDefault(); openAdd({ links: t }); }
+});
+let dragDepth = 0;
+const hasFiles = (e) => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
+document.addEventListener('dragenter', (e) => { if (!hasFiles(e) || !loaded) return; dragDepth++; $('#dropov').classList.add('on'); });
+document.addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('#dropov').classList.remove('on'); });
+document.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+document.addEventListener('drop', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); dragDepth = 0; $('#dropov').classList.remove('on');
+  const f = [...e.dataTransfer.files];
+  if (f.length && loaded) openAdd({ files: f });
+});
+addEventListener('hashchange', () => { readHash(); renderAll(); });
+
+/* ---------- sign in + start ---------- */
+function showLogin(expired) {
+  loaded = false;
+  $('#login').classList.add('on');
+  $('#loginErr').textContent = expired ? 'Signed out. Sign in again.' : '';
+  setTimeout(() => $('#pw').focus(), 0);
+}
+$('#loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('#loginErr').textContent = '';
+  try {
+    await api('/api/session', { method: 'POST', body: { password: $('#pw').value } });
+    $('#pw').value = '';
+    $('#login').classList.remove('on');
+    boot();
+  } catch (er) { $('#loginErr').textContent = er.message || 'Couldn’t sign in'; }
+});
+async function refresh() {
+  const r = await api('/api/items');
+  items = r.items || [];
+  folders = r.folders || [];
+  loaded = true;
+  renderAll();
+  queueBackgroundWork();
+}
+async function boot() {
+  renderAll();
+  let s;
+  try { s = await api('/api/session'); } catch { $('#grid').innerHTML = '<div class="empty"><b>Can’t reach the server</b>Check your connection and refresh.</div>'; return; }
+  if (!s.authed) {
+    showLogin(false);
+    if (!s.passwordSet) $('#loginErr').textContent = 'No password set yet. Add LIBRARY_PASSWORD in Vercel → Settings → Environment Variables, then redeploy.';
+    return;
+  }
+  cfg = s;
+  try { await refresh(); }
+  catch (e) { if (e.code !== 'auth') $('#grid').innerHTML = `<div class="empty"><b>Your library couldn’t load</b>${esc(e.message || '')}</div>`; }
+}
+readHash();
+boot();
+
+/* ---------- glass orb cursor (mouse and trackpad only) ---------- */
+if (matchMedia('(pointer: fine)').matches && matchMedia('(hover: hover)').matches) {
+  const root = document.documentElement, orb = $('#orb');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  root.classList.add('orb-on');
+  let x = -100, y = -100, tx = -100, ty = -100, s = 1, hover = false, down = false;
+  const move = (e) => {
+    tx = e.clientX; ty = e.clientY;
+    orb.classList.add('live');
+    const t = e.target;
+    if (!t || !t.closest) return;
+    orb.classList.toggle('hide', !!t.closest('input:not([type=checkbox]):not([type=file]),textarea'));
+    hover = !!t.closest('button,a,label,select,.card,[draggable=true],.chip');
+  };
+  addEventListener('pointermove', move, { passive: true });
+  addEventListener('dragover', move, { passive: true });
+  addEventListener('pointerdown', () => { down = true; });
+  addEventListener('pointerup', () => { down = false; });
+  document.addEventListener('pointerleave', () => orb.classList.remove('live'));
+  const loop = () => {
+    const k = still ? 1 : 0.3;
+    x += (tx - x) * k; y += (ty - y) * k;
+    const target = (hover ? 1.55 : 1) * (down ? 0.82 : 1);
+    s += (target - s) * (still ? 1 : 0.22);
+    orb.style.transform = `translate3d(${x - 13}px, ${y - 13}px, 0) scale(${s.toFixed(3)})`;
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}

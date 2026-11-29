@@ -1,0 +1,64 @@
+# Emily's library
+
+A personal design library: references, portfolios, tools and workflow docs. Paste a link or a screenshot; it grabs a preview image and (optionally) Claude files it for you: title, summary, tags, discipline, platform, collection and folder.
+
+## Deploy to Vercel (about 10 minutes)
+
+1. **Put this folder on GitHub.** New repo → upload these files (or `git init`, commit, push).
+2. **Import it in Vercel.** vercel.com → Add New → Project → pick the repo. Framework preset: **Other**. Leave build settings empty. Deploy (it'll show a "no database" message until step 3; that's expected).
+3. **Add storage** (project → Storage tab):
+   - Create → **Neon** (Postgres) → connect to this project. This sets `DATABASE_URL`.
+   - Create → **Blob** → connect to this project. This sets `BLOB_READ_WRITE_TOKEN`.
+4. **Add environment variables** (project → Settings → Environment Variables):
+   - `LIBRARY_PASSWORD`: required. What you'll sign in with.
+   - `ANTHROPIC_API_KEY`: optional, turns on Claude filing. console.anthropic.com → API keys.
+   - `MICROLINK_API_KEY`: optional, only if you want more than ~50 portfolio screenshots a day.
+5. **Redeploy** (Deployments → ⋯ → Redeploy) so the new variables load.
+6. Open the site, sign in, and click **Load my starter library**. Previews fill in while the page is open.
+
+## Using it
+
+- **⌘K** or paste anywhere: add links (one per line = one card each), screenshots, GIFs, screen recordings, or a whole doc (your build + QA workflow can go straight into a Workflow card).
+- **Vetted / To review**: whether you've actually looked through something. New saves start as To review.
+- **★ Try soon**: things to try out (DialKit is already there).
+- **Folders**: + to make one, ··· to rename, nest, or delete. Drag cards onto a folder, or select several and use Move.
+- **Collections** are made automatically from UI patterns (e.g. "Success screens").
+- Portfolio folders show bigger cards with a live screenshot of the site. Use **New screenshot** in an item's panel to retake one.
+
+## Running it locally
+
+```
+npm install
+npx vercel link
+npx vercel env pull .env.local
+npx vercel dev
+```
+
+## How it's built (for when you want to change things)
+
+```
+public/            the front end. No framework, no build step
+  index.html       page structure
+  app.css          all styling (colours and fonts are variables at the top)
+  app.js           everything the page does: rendering, quick add, drawer, cursor
+api/               one serverless function per file, each exports GET/POST/PATCH/DELETE
+  session.js       sign in / sign out / what's configured
+  items.js         list everything, create an item
+  item.js          edit or delete one item
+  folders.js       create, rename, nest, delete folders
+  upload.js        save an image or video to Blob
+  preview.js       share image or screenshot for a link
+  enrich.js        Claude files an item
+  seed.js          your starter library
+lib/               shared server code (database, auth, Claude prompt, page reading)
+  seed-data.js     your resource + portfolio lists. Edit here before loading if you like
+```
+
+Data is two Postgres tables (`items`, `folders`), each row an id plus a JSON document, so adding a field doesn't need a migration.
+
+## Known limits
+
+- Uploads max out at 4.4 MB each (a Vercel function limit). Big images are shrunk automatically; trim long screen recordings.
+- Free screenshots are ~50 a day. If you hit the limit, the rest load on a later visit.
+- X/Twitter, TikTok and Instagram links don't get screenshots (they show a login wall); add your own screenshot to those.
+- Ask, Health and All pages are placeholders for later.

@@ -1,0 +1,57 @@
+// POST ?id=…&mode=auto|screenshot|og — gets a preview image for a link and saves it as the card image.
+// Portfolios and people get a real screenshot first; everything else tries the page's share image first.
+import { json, fail, param, route } from '../lib/http.js';
+import { store } from '../lib/db.js';
+import { domain, folderChain } from '../lib/model.js';
+import { fetchMeta } from '../lib/meta.js';
+import { screenshot, keepImage, NO_SCREENSHOT } from '../lib/preview.js';
+import { deleteFiles } from '../lib/blob.js';
+
+export const POST = route(async (request) => {
+  const id = param(request, 'id');
+  const mode = param(request, 'mode') || 'auto';
+  if (!id) return fail('Missing id');
+  const db = await store();
+  const item = await db.get('items', id);
+  if (!item) return fail('Item not found', 404);
+  if (!/^https?:\/\//i.test(item.url || '')) {
+    const updated = await db.patch('items', id, { preview: 'none' });
+    return json({ item: updated });
+  }
+
+  const folders = await db.list('folders');
+  const portfolio = item.type === 'person' || folderChain(folders, item.folder).some((f) => /portfolio/i.test(f.name));
+  const canShoot = !NO_SCREENSHOT.test(domain(item.url));
+  let steps = mode === 'screenshot' ? ['shot'] : mode === 'og' ? ['og'] : portfolio ? ['shot', 'og'] : ['og', 'shot'];
+  if (!canShoot) steps = steps.filter((s) => s !== 'shot');
+  if (!steps.length) steps = ['og'];
+
+  let url = null;
+  let source = null;
+  let rateLimited = false;
+  for (const step of steps) {
+    if (step === 'og') {
+      const page = await fetchMeta(item.url);
+      if (page.image) url = await keepImage(page.image, `${id}-og`);
+      if (url) source = 'og';
+    } else {
+      const shot = await screenshot(item.url);
+      if (shot.rateLimited) rateLimited = true;
+      if (shot.url) url = await keepImage(shot.url, `${id}-shot`);
+      if (url) source = 'screenshot';
+    }
+    if (url) break;
+  }
+
+  if (!url) {
+    // Rate-limited screenshots stay "pending" so the app tries again on a later visit.
+    const updated = await db.patch('items', id, { preview: rateLimited ? 'pending' : 'none' });
+    return json({ item: updated, rateLimited });
+  }
+
+  const old = (item.media || []).filter((m) => m.source === 'og' || m.source === 'screenshot');
+  const rest = (item.media || []).filter((m) => m.source !== 'og' && m.source !== 'screenshot');
+  const updated = await db.patch('items', id, { media: [{ url, kind: 'image', source }, ...rest], preview: 'done' });
+  await deleteFiles(old.map((m) => m.url));
+  return json({ item: updated, rateLimited });
+});

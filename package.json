@@ -1,0 +1,17 @@
+{
+  "name": "emily-library",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Emily's personal design library: references, portfolios, tools and workflows, auto-filed by Claude.",
+  "scripts": {
+    "dev": "vercel dev"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": ">=0.10.0",
+    "@vercel/blob": ">=0.27.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
