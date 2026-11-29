@@ -753,14 +753,13 @@ if (matchMedia('(pointer: fine)').matches && matchMedia('(hover: hover)').matche
   const root = document.documentElement, orb = $('#orb');
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   root.classList.add('orb-on');
-  let x = -100, y = -100, tx = -100, ty = -100, s = 1, hover = false, down = false;
+  let x = -100, y = -100, tx = -100, ty = -100, s = 1, down = false;
   const move = (e) => {
     tx = e.clientX; ty = e.clientY;
     orb.classList.add('live');
     const t = e.target;
     if (!t || !t.closest) return;
     orb.classList.toggle('hide', !!t.closest('input:not([type=checkbox]):not([type=file]),textarea'));
-    hover = !!t.closest('button,a,label,select,.card,[draggable=true],.chip');
   };
   addEventListener('pointermove', move, { passive: true });
   addEventListener('dragover', move, { passive: true });
@@ -770,7 +769,7 @@ if (matchMedia('(pointer: fine)').matches && matchMedia('(hover: hover)').matche
   const loop = () => {
     const k = still ? 1 : 0.3;
     x += (tx - x) * k; y += (ty - y) * k;
-    const target = (hover ? 1.55 : 1) * (down ? 0.82 : 1);
+    const target = down ? 0.85 : 1;
     s += (target - s) * (still ? 1 : 0.22);
     orb.style.transform = `translate3d(${x - 13}px, ${y - 13}px, 0) scale(${s.toFixed(3)})`;
     requestAnimationFrame(loop);
