@@ -8,7 +8,7 @@ const P = {
   bulb: 'M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0012 3z', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
   folder: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z', stack: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', chat: 'M4 5h16v11H8l-4 4z',
   pulse: 'M3 12h4l2-6 4 12 2-6h6', pages: 'M5 3h10l4 4v14H5zM15 3v4h4', check: 'M5 12l5 5 9-10', refresh: 'M20 11a8 8 0 10-2.3 5.7M20 4v7h-7',
-  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z', box: 'M5 5h14v14H5z',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z', box: 'M5 5h14v14H5z', chev: 'M9 6l6 6-6 6',
 };
 const I = (n, cls = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${cls}"><path d="${P[n]}"/></svg>`;
 const TYPES = { reference: 'References', resource: 'Resources', person: 'People', idea: 'Ideas', workflow: 'Workflows' };
@@ -25,6 +25,8 @@ const safeSrc = (u) => (typeof u === 'string' && /^(https:\/\/|\/)/.test(u) ? es
 
 let items = [], folders = [], loaded = false, cfg = { ai: false };
 const st = { view: 'all', star: false, folder: null, pat: null, disc: null, plat: null, tag: null, status: 'any', q: '', sort: 'new' };
+let collapsed = new Set();
+try { collapsed = new Set(JSON.parse(localStorage.getItem('folders-collapsed') || '[]')); } catch {}
 let sel = new Set(), openId = null, editFolder = null, newFolderParent = null, dragIds = null, staged = [], editingBody = false;
 
 const byId = (id) => items.find((i) => i.id === id);
@@ -149,11 +151,13 @@ function tree(p, d) {
   if (d > 8) return '';
   return kids(p).map((f) => {
     const ds = desc(f.id), n = items.filter((i) => ds.has(i.folder)).length;
+    const hasKids = kids(f.id).length > 0, open = !collapsed.has(f.id);
+    const twist = hasKids ? `<button class="twist ${open ? 'open' : ''}" data-twist="${esc(f.id)}" aria-expanded="${open}" aria-label="${open ? 'Collapse' : 'Expand'} ${esc(f.name)}">${I('chev')}</button>` : '';
     const row = editFolder === f.id
       ? `<div class="fold" style="--d:${d}"><input class="finput" id="renF" data-id="${esc(f.id)}" value="${esc(f.name)}" aria-label="Folder name"></div>`
-      : `<div class="fold" style="--d:${d}" data-drop="${esc(f.id)}">${navBtn(`data-folder="${esc(f.id)}"`, 'folder', f.name, n, st.folder === f.id)}<button class="fmenu" data-fmenu="${esc(f.id)}" aria-label="Options for ${esc(f.name)}">···</button></div>`;
+      : `<div class="fold" style="--d:${d}" data-drop="${esc(f.id)}">${twist}${navBtn(`data-folder="${esc(f.id)}"`, 'folder', f.name, n, st.folder === f.id)}<button class="fmenu" data-fmenu="${esc(f.id)}" aria-label="Options for ${esc(f.name)}">···</button></div>`;
     const add = newFolderParent === f.id ? `<div class="fold" style="--d:${d + 1}"><input class="finput" id="newF" placeholder="Subfolder name" aria-label="New subfolder name"></div>` : '';
-    return row + tree(f.id, d + 1) + add;
+    return row + (open ? tree(f.id, d + 1) : '') + (open ? add : '');
   }).join('');
 }
 function renderSide() {
@@ -233,7 +237,7 @@ function renderGrid() {
   const list = visible();
   if (!list.length) {
     const filtered = st.q || st.tag || st.disc || st.plat || st.status !== 'any';
-    g.innerHTML = `<div class="empty"><b>None</b>${filtered ? '<span>Nothing matches these filters.</span>' : items.length ? '' : '<span>Press ⌘K, or paste a screenshot or link anywhere.</span><button class="btn" data-seed="1">Load starter library</button>'}</div>`;
+    g.innerHTML = `<div class="empty"><b>None</b>${filtered ? '<span>Nothing matches these filters.</span>' : items.length ? '' : '<span>Press ⌘K, or paste a screenshot or link anywhere.</span>'}</div>`;
     return;
   }
   g.innerHTML = list.map(card).join('');
@@ -471,6 +475,11 @@ sideEl.addEventListener('click', async (e) => {
   if (!b) return;
   const d = b.dataset;
   if (d.act === 'add') { closeMenu(); return openAdd(); }
+  if (d.twist) {
+    collapsed.has(d.twist) ? collapsed.delete(d.twist) : collapsed.add(d.twist);
+    try { localStorage.setItem('folders-collapsed', JSON.stringify([...collapsed])); } catch {}
+    return renderSide();
+  }
   if (d.act === 'newfolder') { newFolderParent = ''; editFolder = null; return renderSide(); }
   if (d.fmenu) {
     e.stopPropagation();
@@ -519,7 +528,7 @@ $('#pop').addEventListener('click', async (e) => {
   e.stopPropagation();
   const id = b.dataset.id, fp = b.dataset.fp;
   if (fp === 'rename') { closePop(); editFolder = id; newFolderParent = null; renderSide(); }
-  else if (fp === 'sub') { closePop(); newFolderParent = id; editFolder = null; renderSide(); }
+  else if (fp === 'sub') { closePop(); collapsed.delete(id); newFolderParent = id; editFolder = null; renderSide(); }
   else if (fp === 'top') { closePop(); const f = fById(id); if (f) f.parent = ''; renderAll(); api(`/api/folders?id=${enc(id)}`, { method: 'PATCH', body: { parent: '' } }).catch((er) => toast(er.message)); }
   else if (fp === 'del') {
     if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Click again: items move up a level'; return; }
@@ -719,20 +728,11 @@ addEventListener('hashchange', () => { readHash(); renderAll(); });
 
 /* ---------- start ---------- */
 async function refresh() {
+  // Adds the starter library on first visit, and any new starter items later (once each).
+  await api('/api/seed', { method: 'POST' }).catch(() => {});
   const r = await api('/api/items');
   items = r.items || [];
   folders = r.folders || [];
-  // First visit: load the starter library (your resources + portfolios) automatically.
-  let seeded = false;
-  try { seeded = localStorage.getItem('library-seeded') === '1'; } catch {}
-  if (!items.length && !folders.length && !seeded) {
-    try {
-      await api('/api/seed', { method: 'POST' });
-      try { localStorage.setItem('library-seeded', '1'); } catch {}
-      return refresh();
-    } catch {}
-  }
-  if (items.length) { try { localStorage.setItem('library-seeded', '1'); } catch {} }
   loaded = true;
   renderAll();
   queueBackgroundWork();

@@ -1,20 +1,46 @@
-// POST — loads the starter folders and items into an empty library. Safe to call twice: ids are fixed.
-import { json, fail, route } from '../lib/http.js';
+// POST — keeps the starter library up to date. The page calls this on every load.
+// First visit: adds all starter folders and items. Later: adds only things marked with a newer
+// version `v` in lib/seed-data.js, once. Deleting a starter item never brings it back.
+import { json, route } from '../lib/http.js';
 import { store } from '../lib/db.js';
-import { newItem } from '../lib/model.js';
-import { folders, items } from '../lib/seed-data.js';
+import { newItem, domain } from '../lib/model.js';
+import { folders, items, patches, SEED_VERSION } from '../lib/seed-data.js';
+
+const META = '__meta';
 
 export const POST = route(async () => {
   const db = await store();
-  if ((await db.count('items')) > 0) return fail('Your library already has items, so the starter set wasn’t added.', 409);
+  const meta = await db.get('folders', META);
+  let version = meta && Number.isFinite(meta.seedVersion) ? meta.seedVersion : null;
+  if (version === null) version = (await db.count('items')) > 0 ? 1 : 0;
+  if (version >= SEED_VERSION) return json({ added: 0 });
+
   const now = Date.now();
-  for (const [i, f] of folders.entries()) await db.insert('folders', { ...f, createdAt: now + i });
-  // Keep list order under "Newest": earlier entries get later timestamps.
+  let added = 0;
+  for (const [i, f] of folders.entries()) {
+    if ((f.v || 1) <= version || (await db.get('folders', f.id))) continue;
+    const { v, ...folder } = f;
+    await db.insert('folders', { ...folder, createdAt: now + i });
+  }
   for (const [i, it] of items.entries()) {
-    const doc = newItem({ ...it, createdAt: now - i * 1000 });
-    doc.id = `seed-${i}-${doc.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}`;
+    if ((it.v || 1) <= version) continue;
+    const { v, id, ...rest } = it;
+    // First load keeps list order under "Newest"; later additions land on top.
+    const doc = newItem({ ...rest, createdAt: version === 0 ? now - i * 1000 : now + i });
+    doc.id = id || `seed-${i}-${doc.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}`;
+    if (await db.get('items', doc.id)) continue;
     doc.preview = doc.url ? 'pending' : 'none';
     await db.insert('items', doc);
+    added++;
   }
-  return json({ folders: folders.length, items: items.length }, 201);
+  if (version > 0) {
+    const existing = await db.list('items');
+    for (const p of patches.filter((x) => x.v > version)) {
+      const it = existing.find((i) => i.title === p.title && !i.url);
+      if (it) await db.patch('items', it.id, { ...p.set, source: domain(p.set.url), preview: 'pending', media: it.media || [] });
+    }
+  }
+  if (meta) await db.patch('folders', META, { seedVersion: SEED_VERSION });
+  else await db.insert('folders', { id: META, name: META, parent: META, seedVersion: SEED_VERSION, createdAt: 0 });
+  return json({ added }, added ? 201 : 200);
 });

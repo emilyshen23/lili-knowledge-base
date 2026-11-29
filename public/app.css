@@ -46,6 +46,11 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round
 .nav[disabled] { cursor: default; opacity: .55; }
 .nav[disabled]:hover { background: none; color: var(--mute); }
 .fold { position: relative; padding-left: calc(var(--d, 0) * 14px); }
+.fold .nav { padding-left: 28px; }
+.twist { position: absolute; left: calc(var(--d, 0) * 14px + 6px); top: 8px; width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; color: var(--faint); z-index: 1; }
+.twist:hover { color: var(--ink); background: #2a2a2a; }
+.twist svg { width: 12px; height: 12px; stroke-width: 2; transition: transform .15s ease; }
+.twist.open svg { transform: rotate(90deg); }
 .fmenu { position: absolute; right: 4px; top: 5px; width: 24px; height: 24px; border-radius: 6px; color: var(--mute); opacity: 0; letter-spacing: 1px; }
 .fold:hover .fmenu, .fmenu:focus-visible { opacity: 1; }
 .fold:hover .ct { visibility: hidden; }
@@ -235,5 +240,5 @@ html.orb-on input[type=checkbox], html.orb-on input[type=file] { cursor: none !i
 }
 @media (prefers-reduced-motion: reduce) {
   .sum.wait, .jobs i, .ph.loading b { animation: none; }
-  .drawer, .side, .toast { transition: none; }
+  .drawer, .side, .toast, .twist svg { transition: none; }
 }
