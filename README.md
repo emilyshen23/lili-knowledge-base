@@ -25,14 +25,17 @@ A personal design library: references, portfolios, tools and workflow docs. Past
 - **Collections** are made automatically from UI patterns (e.g. "Success screens").
 - Portfolio folders show bigger cards with a live screenshot of the site. Use **New screenshot** in an item's panel to retake one.
 
-## Running it locally
+## Running it on your computer
+
+No install, database or Vercel account needed, just Node 20+:
 
 ```
-npm install
-npx vercel link
-npx vercel env pull .env.local
-npx vercel dev
+npm run local
 ```
+
+Then open http://localhost:3000. Your data saves to `.local/library.json` and uploads to `.local/files/` (both git-ignored). Locally there's no password. To turn on Claude filing, make a `.env.local` file next to `package.json` with `ANTHROPIC_API_KEY=sk-ant-...`, then restart.
+
+To run against your real Vercel database instead: `npm install`, `npx vercel link`, `npx vercel env pull .env.local`, `npx vercel dev`.
 
 ## How it's built (for when you want to change things)
 

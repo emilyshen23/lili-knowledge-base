@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Emily's personal design library: references, portfolios, tools and workflows, auto-filed by Claude.",
   "scripts": {
+    "local": "node scripts/local.mjs",
     "dev": "vercel dev"
   },
   "dependencies": {

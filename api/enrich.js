@@ -4,6 +4,7 @@ import { json, fail, param, route } from '../lib/http.js';
 import { store } from '../lib/db.js';
 import { fetchMeta } from '../lib/meta.js';
 import { hasAI, buildPrompt, askClaude, fromClaude } from '../lib/ai.js';
+import { readLocalFile, typeFor } from '../lib/blob.js';
 
 export const POST = route(async (request) => {
   const id = param(request, 'id');
@@ -20,7 +21,16 @@ export const POST = route(async (request) => {
   const page = item.url ? await fetchMeta(item.url) : null;
   const images = (item.media || [])
     .map((m) => (m.kind === 'video' ? m.poster : m.url))
-    .filter((u) => typeof u === 'string' && u.startsWith('https://'))
+    .filter((u) => typeof u === 'string')
+    .map((u) => {
+      if (u.startsWith('https://')) return { type: 'url', url: u };
+      const type = typeFor(u);
+      const bytes = readLocalFile(u);
+      return bytes && ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(type) && bytes.length < 4_500_000
+        ? { type: 'base64', media_type: type, data: bytes.toString('base64') }
+        : null;
+    })
+    .filter(Boolean)
     .slice(0, 3);
 
   try {
