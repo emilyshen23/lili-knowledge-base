@@ -493,6 +493,7 @@ async function submitAdd() {
   if (raw && !links.length && !text && !files.length) return toast('That doesn’t look like a link');
   if (!links.length && !files.length && !text) return toast('Add a link, a file or some text');
   closeAdd();
+  if (links.length && !text && !files.length) return quickSaveWith(links, opts);
   if (!links.length && !text && files.length) { staged = []; return saveShots(files); }
   const groups = [];
   if (links.length <= 1) groups.push({ url: links[0] || '', files, body: text });
@@ -508,6 +509,37 @@ async function submitAdd() {
     try { await createItem(g, opts); n++; } catch (e) { toast(e.message || 'Couldn’t save that item'); }
   }
   if (n) toast(n > 1 ? `Saved ${n} items` : 'Saved');
+}
+
+/* ---------- dropping or pasting a link saves it straight away ---------- */
+// Same page = same key. Figma links match by file, whatever frame they point at.
+function urlKey(u) {
+  try {
+    const x = new URL(u);
+    const fig = /(^|\.)figma\.com$/.test(x.hostname) && x.pathname.match(/^\/(?:proto|design|file|slides|deck|board|make)\/([^/]+)/);
+    if (fig) return 'figma:' + fig[1];
+    for (const k of [...x.searchParams.keys()]) if (/^(utm_|ref$|fbclid$|gclid$)/.test(k)) x.searchParams.delete(k);
+    return (x.hostname.replace(/^www\./, '') + x.pathname.replace(/\/+$/, '') + x.search).toLowerCase();
+  } catch { return u; }
+}
+const findDup = (u) => { const k = urlKey(u); return items.find((i) => i.url && urlKey(i.url) === k); };
+const linksIn = (t) => [...new Set(String(t || '').split(/\s+/).filter((s) => /^https?:\/\/\S+\.\S+/i.test(s)))];
+// Lands wherever you are: the open folder, Try soon, or Vetted
+async function quickSave(links) {
+  return quickSaveWith(links, { type: 'auto', folder: st.folder || (cfg.ai ? 'auto' : ''), vetted: st.status === 'vetted', star: st.star });
+}
+async function quickSaveWith(links, opts) {
+  const fresh = links.filter((u) => !findDup(u));
+  if (!fresh.length) { const d = findDup(links[0]); openDetail(d.id); return toast('Already in your library'); }
+  toast(fresh.length > 1 ? `Saving ${fresh.length} links…` : 'Saving…');
+  let last = null, n = 0;
+  for (const u of fresh) {
+    try { last = await createItem({ url: u, files: [], body: '' }, opts); n++; } catch (e) { toast(e.message || 'Couldn’t save that link'); }
+  }
+  if (!n) return;
+  const f = fById(last.folder);
+  toast(`Saved${n > 1 ? ' ' + n + ' links' : ''}${f ? ' to ' + f.name : ''}${links.length > fresh.length ? ` · ${links.length - fresh.length} already saved` : ''}`);
+  if (n === 1) openDetail(last.id);
 }
 
 /* ---------- detail drawer ---------- */
@@ -741,6 +773,7 @@ $('#scrim').addEventListener('click', (e) => {
   if (r) { const s = staged.splice(+r.dataset.rm, 1)[0]; if (s) URL.revokeObjectURL(s.url); renderThumbs(); }
 });
 $('#aSave').onclick = submitAdd;
+$('#addBtn').onclick = () => openAdd();
 for (const id of ['#aVet', '#aStar']) $(id).onclick = () => setTog(id, !isTog(id));
 $('#aLinks').addEventListener('input', (e) => { const t = e.target; t.style.height = ''; t.style.height = Math.min(t.scrollHeight + 2, 200) + 'px'; });
 $('#aFiles').onchange = (e) => { addStaged([...e.target.files]); e.target.value = ''; };
@@ -819,18 +852,27 @@ document.addEventListener('paste', (e) => {
   if (files.length) { e.preventDefault(); if (inModal) addStaged(files); else if (st.view === 'shots') saveShots(files); else openAdd({ files }); return; }
   if (inModal || (e.target.closest && e.target.closest('input,textarea'))) return;
   const t = (cd.getData('text') || '').trim();
-  if (/^https?:\/\//i.test(t)) { e.preventDefault(); openAdd({ links: t }); }
+  const links = linksIn(t);
+  if (links.length) { e.preventDefault(); quickSave(links); }
 });
-let dragDepth = 0;
-const hasFiles = (e) => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
-document.addEventListener('dragenter', (e) => { if (!hasFiles(e) || !loaded) return; dragDepth++; $('#dropov').classList.add('on'); });
-document.addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('#dropov').classList.remove('on'); });
-document.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+let dragDepth = 0, innerDrag = false;
+// Links dragged from another tab or the address bar count, but not this page's own cards and links
+const dragTypes = (e) => [...((e.dataTransfer && e.dataTransfer.types) || [])];
+const hasFiles = (e) => dragTypes(e).includes('Files');
+const canDrop = (e) => loaded && (hasFiles(e) || (!innerDrag && dragTypes(e).includes('text/uri-list')));
+document.addEventListener('dragstart', () => { innerDrag = true; });
+document.addEventListener('dragend', () => { innerDrag = false; });
+document.addEventListener('dragenter', (e) => { if (!canDrop(e)) return; dragDepth++; $('#dropov').classList.add('on'); });
+document.addEventListener('dragleave', (e) => { if (!canDrop(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('#dropov').classList.remove('on'); });
+document.addEventListener('dragover', (e) => { if (canDrop(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
 document.addEventListener('drop', (e) => {
-  if (!hasFiles(e)) return;
+  if (!canDrop(e)) return;
   e.preventDefault(); dragDepth = 0; $('#dropov').classList.remove('on');
   const f = [...e.dataTransfer.files];
-  if (f.length && loaded) { if (st.view === 'shots') saveShots(f); else openAdd({ files: f }); }
+  if (f.length) { if (st.view === 'shots') saveShots(f); else openAdd({ files: f }); return; }
+  const uris = e.dataTransfer.getData('text/uri-list').split(/\r?\n/).filter((l) => l && !l.startsWith('#'));
+  const links = linksIn(uris.join(' ') || e.dataTransfer.getData('text/plain'));
+  if (links.length) quickSave(links);
 });
 addEventListener('hashchange', () => { readHash(); renderAll(); });
 

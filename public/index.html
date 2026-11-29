@@ -25,6 +25,7 @@
         <button class="btn" id="tagBtn"><svg viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><path d="M7.5 7.5h.01"/></svg>Tags</button>
         <select class="sel-in" id="sort" aria-label="Sort"><option value="new">Newest</option><option value="old">Oldest</option><option value="az">A–Z</option></select>
         <label class="search"><svg viewBox="0 0 24 24"><path d="M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4"/></svg><input id="q" type="search" placeholder="Search" aria-label="Search"><span class="kbd">/</span></label>
+        <button class="btn primary add-btn" id="addBtn" aria-label="Add to library" title="Add (⌘K), or drop a link anywhere"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add</button>
       </div>
     </div>
     <div class="facets" id="facets"></div>
@@ -63,7 +64,7 @@
   <button class="btn" data-b="clear">Clear</button>
 </div>
 <div class="jobs" id="jobs" role="status"><i></i><span id="jobsT"></span></div>
-<div class="dropov" id="dropov">Drop to add to your library</div>
+<div class="dropov" id="dropov">Drop links or screenshots to add them</div>
 <div class="toast" id="toast" role="status"></div>
 
 <div class="orb" id="orb" aria-hidden="true"></div>
