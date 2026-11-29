@@ -272,9 +272,14 @@ function thumbOf(it) {
   if (!m) return '';
   return safeSrc(m.kind === 'video' ? m.poster : m.url);
 }
-function mosaic(list) {
-  const imgs = list.map(thumbOf).filter(Boolean).slice(0, 4);
-  return imgs.length ? `<div class="mosaic n${imgs.length}">${imgs.map((u) => `<img src="${u}" alt="" loading="lazy">`).join('')}</div>` : '';
+// Home folders, after the deck site: a back panel with a tab, two previews
+// tucked in like papers, and a frosted front pocket that tips open on hover
+function folderArt(list) {
+  const imgs = list.map(thumbOf).filter(Boolean).slice(0, 2);
+  const papers = imgs.length
+    ? imgs.map((u, i) => `<div class="folder-paper" data-i="${i}"><img src="${u}" alt="" loading="lazy"></div>`).reverse().join('')
+    : '<div class="folder-paper folder-blank" data-i="1"></div><div class="folder-paper folder-blank" data-i="0"></div>';
+  return `<div class="folder" aria-hidden="true"><div class="folder-back"></div><div class="folder-papers">${papers}</div><div class="folder-front"></div></div>`;
 }
 const newestFirst = (a, b) => (b.star ? 1 : 0) - (a.star ? 1 : 0) || (b.createdAt || 0) - (a.createdAt || 0);
 function renderHome() {
@@ -282,11 +287,11 @@ function renderHome() {
   const cardFor = (f) => {
     const ds = desc(f.id), inside = items.filter((i) => ds.has(i.folder)).sort(newestFirst);
     const subs = kids(f.id).map((k) => { const n = items.filter((i) => desc(k.id).has(i.folder)).length; return `<button data-open-folder="${esc(k.id)}">${esc(k.name)}<span>${n}</span></button>`; }).join('');
-    const pics = mosaic(inside);
-    const list = pics ? '' : inside.length ? `<ul class="flist">${inside.slice(0, 4).map((i) => `<li>${esc(i.title || 'Untitled')}</li>`).join('')}</ul>` : '<p class="hint">None</p>';
-    return `<article class="fcard" data-open-folder="${esc(f.id)}" tabindex="0">${pics}<div class="fbody"><div class="frow"><h3>${esc(f.name)}</h3><span class="ct">${inside.length}</span></div>${list}${subs ? `<div class="fsubs">${subs}</div>` : ''}</div></article>`;
+    const hasPics = inside.some(thumbOf);
+    const list = hasPics ? '' : inside.length ? `<ul class="flist">${inside.slice(0, 3).map((i) => `<li>${esc(i.title || 'Untitled')}</li>`).join('')}</ul>` : '<p class="hint">None</p>';
+    return `<article class="fcard" data-open-folder="${esc(f.id)}" tabindex="0">${folderArt(inside)}<div class="fbody"><div class="frow"><h3>${esc(f.name)}</h3><span class="ct">${inside.length}</span></div>${list}${subs ? `<div class="fsubs">${subs}</div>` : ''}</div></article>`;
   };
-  const shotCard = `<article class="fcard" data-open-shots="1" tabindex="0">${mosaic(shots)}<div class="fbody"><div class="frow"><h3>Screenshots</h3><span class="ct">${shots.length}</span></div>${shots.length ? '' : '<p class="hint">Paste or drop screenshots here to start your visual library.</p>'}${shots.length ? `<div class="fsubs">${topTags(shots, 6).map((t) => `<button data-open-shots="1" data-shot-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}</div></article>`;
+  const shotCard = `<article class="fcard" data-open-shots="1" tabindex="0">${folderArt(shots)}<div class="fbody"><div class="frow"><h3>Screenshots</h3><span class="ct">${shots.length}</span></div>${shots.length ? '' : '<p class="hint">Paste or drop screenshots here to start your visual library.</p>'}${shots.length ? `<div class="fsubs">${topTags(shots, 6).map((t) => `<button data-open-shots="1" data-shot-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}</div></article>`;
   return `<div class="fcards">${shotCard}${kids('').map(cardFor).join('')}</div>`;
 }
 function topTags(list, n) {

@@ -128,15 +128,29 @@ select { -webkit-appearance: none; appearance: none; background-image: url("data
 /* home: folder overview */
 body.is-home .facets, body.is-home #stSeg, body.is-home #tagBtn, body.is-home #sort { display: none; }
 .grid.home, .grid.shots { display: block; }
-.fcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; align-items: start; }
-.fcard { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; transition: border-color .15s, background .15s; }
-.fcard:hover { border-color: var(--line2); background: var(--card-hi); }
-.mosaic { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 2px; height: 176px; overflow: hidden; background: #0d0d0d; border-bottom: 1px solid var(--line); }
-.mosaic img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; min-height: 0; }
-.mosaic.n1 img { grid-column: 1 / -1; grid-row: 1 / -1; }
-.mosaic.n2 img { grid-row: 1 / -1; }
-.mosaic.n3 img:first-child { grid-row: 1 / -1; }
-.fbody { padding: 14px 16px 16px; display: grid; gap: 10px; }
+.fcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 36px 24px; align-items: start; }
+.fcard { display: flex; flex-direction: column; cursor: pointer; outline: none; }
+
+/* Interactive folder (same as the deck site): a back panel with a tab, two
+   previews tucked in like papers, and a frosted front pocket that tips open */
+.folder { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); aspect-ratio: 16 / 11; border-radius: 12px; perspective: 1000px; transition: scale .16s var(--ease, cubic-bezier(.23, 1, .32, 1)); }
+.folder > * { grid-area: 1 / 1; }
+.folder-back { position: relative; margin-top: 18px; border-radius: 0 12px 12px; background: #1c1c1c; }
+.folder-back::before { content: ''; position: absolute; bottom: 100%; left: 0; width: 38%; height: 18px; border-radius: 10px 0 0; background: inherit; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 100%, 0 100%); }
+.folder-papers { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); align-self: start; margin: 36px 8% 0; transition: translate .3s cubic-bezier(.23, 1, .32, 1); }
+.folder-paper { grid-area: 1 / 1; aspect-ratio: 16 / 10; rotate: 1deg; border-radius: 8px; overflow: hidden; background: #262626; box-shadow: 0 0 0 1px rgb(255 255 255 / .1), 0 6px 18px rgb(0 0 0 / .45); }
+.folder-paper[data-i='1'] { translate: 0 -8px; rotate: -3deg; scale: .96; }
+.folder-paper img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.folder-blank { background: linear-gradient(#3a3a3a, #3a3a3a) 9% 14% / 34% 7px no-repeat, linear-gradient(#303030, #303030) 9% 24% / 58% 5px no-repeat, linear-gradient(#303030, #303030) 9% 31% / 48% 5px no-repeat, #262626; }
+.folder-blank[data-i='1'] { background: #222; }
+.folder-front { align-self: end; height: 56%; border-radius: 12px; background: rgb(46 46 46 / .72); box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 -12px 28px -10px rgb(0 0 0 / .7); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); transform-origin: 50% 100%; transition: transform .3s cubic-bezier(.23, 1, .32, 1); }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .fcard:hover .folder-papers { translate: 0 -10px; }
+  .fcard:hover .folder-front { transform: rotateX(-18deg); }
+}
+.fcard:focus-visible .folder { outline: 2px solid var(--ink); outline-offset: 4px; }
+.fcard:active .folder { scale: .98; }
+.fbody { padding: 14px 2px 0; display: grid; gap: 10px; }
 .frow { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .fcard h3 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
 .flist { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13px; color: var(--mute); }
