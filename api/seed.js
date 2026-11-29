@@ -36,8 +36,10 @@ export const POST = route(async () => {
   if (version > 0) {
     const existing = await db.list('items');
     for (const p of patches.filter((x) => x.v > version)) {
-      const it = existing.find((i) => i.title === p.title && !i.url);
-      if (it) await db.patch('items', it.id, { ...p.set, source: domain(p.set.url), preview: 'pending', media: it.media || [] });
+      const it = existing.find((i) => i.title === p.title && (p.always || !i.url));
+      if (!it) continue;
+      const linkFix = p.set.url ? { source: domain(p.set.url), preview: 'pending', media: it.media || [] } : {};
+      await db.patch('items', it.id, { ...p.set, ...linkFix });
     }
   }
   if (meta) await db.patch('folders', META, { seedVersion: SEED_VERSION });

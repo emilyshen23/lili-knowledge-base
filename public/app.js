@@ -170,8 +170,10 @@ function renderSide() {
   h += navBtn('data-goto="home"', 'home', 'Home', null, plainView() && st.view === 'home');
   h += navBtn('data-goto="shots"', 'shots', 'Screenshots', items.filter((i) => i.shot).length, plainView() && st.view === 'shots');
   h += navBtn('data-goto="all"', 'grid', 'All items', items.length, plainView() && st.view === 'all' && st.status === 'any');
-  h += navBtn('data-star="1"', 'star', 'Try soon', starred, st.star && !st.folder && !st.pat, 'starI');
-  h += navBtn('data-review="1"', 'inbox', 'To review', rev, plainView() && st.view === 'all' && st.status === 'review');
+  // These three are drop targets too: drag cards onto them to star or mark them
+  h += `<div class="dropzone" data-drop="__star">${navBtn('data-star="1"', 'star', 'Try soon', starred, st.star && !st.folder && !st.pat, 'starI')}</div>`;
+  h += `<div class="dropzone" data-drop="__review">${navBtn('data-review="1"', 'inbox', 'To review', rev, plainView() && st.view === 'all' && st.status === 'review')}</div>`;
+  h += `<div class="dropzone" data-drop="__vetted">${navBtn('data-vetted="1"', 'check', 'Vetted', items.filter((i) => i.status === 'vetted').length, plainView() && st.view === 'all' && st.status === 'vetted')}</div>`;
   h += `<div class="grp">Library</div>`;
   for (const t in TYPES) h += navBtn(`data-view="${t}"`, TICON[t], TYPES[t], c(t), plainView() && st.view === t);
   h += `<div class="grp">Folders<button data-act="newfolder" aria-label="New folder" title="New folder">${I('plus')}</button></div>`;
@@ -576,6 +578,7 @@ sideEl.addEventListener('click', async (e) => {
   else if (d.goto === 'all') go({ view: 'all', status: 'any' });
   else if (d.star) go({ view: 'all', star: true });
   else if (d.review) go({ view: 'all', status: 'review' });
+  else if (d.vetted) go({ view: 'all', status: 'vetted' });
   else if (d.view) go({ view: d.view });
   else if (d.folder) go({ view: 'all', folder: d.folder });
   else if (d.pat) go({ view: 'all', pat: d.pat });
@@ -607,7 +610,14 @@ sideEl.addEventListener('drop', (e) => {
   d.classList.remove('drop');
   const ids = dragIds;
   dragIds = null; sel.clear();
-  moveItems(ids, d.dataset.drop);
+  const target = d.dataset.drop;
+  if (target === '__star') { ids.forEach((id) => save(id, { star: true })); return toast(ids.length > 1 ? `${ids.length} added to Try soon` : 'Added to Try soon'); }
+  if (target === '__review' || target === '__vetted') {
+    const status = target === '__review' ? 'review' : 'vetted';
+    ids.forEach((id) => save(id, { status }));
+    return toast(`${ids.length > 1 ? ids.length + ' items' : 'Marked'} ${status === 'review' ? 'to review' : 'vetted'}`.replace('items Marked', 'items marked'));
+  }
+  moveItems(ids, target);
 });
 $('#pop').addEventListener('click', async (e) => {
   const b = e.target.closest('button');
