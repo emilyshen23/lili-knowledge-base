@@ -17,6 +17,8 @@ A personal design library, open to anyone with the link (no sign-in): references
 
 ## Using it
 
+- **Home** shows your folders as cards with previews and subfolders, so you can go straight to what you need. **All items** is everything in one grid.
+- **Screenshots** is a visual library: paste (⌘V) or drop images on that page and each one saves instantly. With an Anthropic key, Claude tags them (pattern, style, colours, app, text in the image) so search finds them later.
 - **⌘K** or paste anywhere: add links (one per line = one card each), screenshots, GIFs, screen recordings, or a whole doc (your build + QA workflow can go straight into a Workflow card).
 - **Vetted / To review**: whether you've actually looked through something. New saves start as To review.
 - **★ Try soon**: things to try out (DialKit is already there).
