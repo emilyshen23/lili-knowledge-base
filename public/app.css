@@ -280,3 +280,14 @@ html.orb-on input[type=checkbox], html.orb-on input[type=file] { cursor: none !i
   .sum.wait, .jobs i, .ph.loading b { animation: none; }
   .drawer, .side, .toast, .twist svg { transition: none; }
 }
+
+/* folder reordering */
+.fold[draggable="true"] { cursor: grab; }
+.fold.dragging { opacity: .35; }
+.fold.before::before, .fold.after::after { content: ''; position: absolute; left: calc(var(--d, 0) * 14px + 8px); right: 8px; height: 2px; border-radius: 2px; background: var(--lime); pointer-events: none; }
+.fold.before::before { top: -1px; }
+.fold.after::after { bottom: -1px; }
+.fold.drop .nav { background: #1b2615; color: var(--ink); box-shadow: inset 0 0 0 1px var(--lime); }
+.nav.addf { color: var(--faint); }
+.nav.addf:hover { color: var(--ink); }
+.fhint { padding: 2px 8px 0; font-size: 12px; }

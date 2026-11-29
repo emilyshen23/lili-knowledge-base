@@ -155,7 +155,7 @@ function tree(p, d) {
     const twist = hasKids ? `<button class="twist ${open ? 'open' : ''}" data-twist="${esc(f.id)}" aria-expanded="${open}" aria-label="${open ? 'Collapse' : 'Expand'} ${esc(f.name)}">${I('chev')}</button>` : '';
     const row = editFolder === f.id
       ? `<div class="fold" style="--d:${d}"><input class="finput" id="renF" data-id="${esc(f.id)}" value="${esc(f.name)}" aria-label="Folder name"></div>`
-      : `<div class="fold" style="--d:${d}" data-drop="${esc(f.id)}">${twist}${navBtn(`data-folder="${esc(f.id)}"`, 'folder', f.name, n, st.folder === f.id)}<button class="fmenu" data-fmenu="${esc(f.id)}" aria-label="Options for ${esc(f.name)}">···</button></div>`;
+      : `<div class="fold" style="--d:${d}" data-drop="${esc(f.id)}" data-fid="${esc(f.id)}" draggable="true">${twist}${navBtn(`data-folder="${esc(f.id)}"`, 'folder', f.name, n, st.folder === f.id)}<button class="fmenu" data-fmenu="${esc(f.id)}" aria-label="Options for ${esc(f.name)}">···</button></div>`;
     const add = newFolderParent === f.id ? `<div class="fold" style="--d:${d + 1}"><input class="finput" id="newF" placeholder="Subfolder name" aria-label="New subfolder name"></div>` : '';
     return row + (open ? tree(f.id, d + 1) : '') + (open ? add : '');
   }).join('');
@@ -180,6 +180,8 @@ function renderSide() {
   h += tree('', 0);
   if (newFolderParent === '') h += `<div class="fold"><input class="finput" id="newF" placeholder="Folder name" aria-label="New folder name"></div>`;
   if (!folders.length && newFolderParent === null) h += `<p class="hint">Make folders, then drag cards onto them.</p>`;
+  if (newFolderParent !== '') h += `<button class="nav addf" data-act="newfolder">${I('plus')}<span class="nm">New folder</span></button>`;
+  if (folders.length > 1) h += `<p class="hint fhint">Drag folders to reorder or nest them.</p>`;
   const pats = {};
   items.forEach((i) => { if (i.pattern) pats[i.pattern] = (pats[i.pattern] || 0) + 1; });
   const pl = Object.entries(pats).sort((x, y) => y[1] - x[1]);
@@ -603,7 +605,8 @@ sideEl.addEventListener('click', async (e) => {
   if (d.fmenu) {
     e.stopPropagation();
     const f = fById(d.fmenu);
-    return openPop(`<button data-fp="rename" data-id="${esc(d.fmenu)}">Rename</button><button data-fp="sub" data-id="${esc(d.fmenu)}">New subfolder</button>${f && f.parent ? `<button data-fp="top" data-id="${esc(d.fmenu)}">Move to top level</button>` : ''}<button data-fp="del" data-id="${esc(d.fmenu)}" class="danger">Delete folder</button>`, b);
+    const sib = kids(f ? f.parent : ''), at = sib.findIndex((x) => x.id === d.fmenu);
+    return openPop(`<button data-fp="rename" data-id="${esc(d.fmenu)}">Rename</button>${at > 0 ? `<button data-fp="up" data-id="${esc(d.fmenu)}">Move up</button>` : ''}${at > -1 && at < sib.length - 1 ? `<button data-fp="down" data-id="${esc(d.fmenu)}">Move down</button>` : ''}<button data-fp="sub" data-id="${esc(d.fmenu)}">New subfolder</button>${f && f.parent ? `<button data-fp="top" data-id="${esc(d.fmenu)}">Move to top level</button>` : ''}<button data-fp="del" data-id="${esc(d.fmenu)}" class="danger">Delete folder</button>`, b);
   }
   if (d.goto === 'home') go({ view: 'home', status: 'any' });
   else if (d.goto === 'shots') go({ view: 'shots' });
@@ -626,6 +629,59 @@ sideEl.addEventListener('focusout', (e) => {
   if (t.id === 'newF') { const p = newFolderParent; newFolderParent = null; setTimeout(renderSide); if (name) addFolder(name, p); }
   else if (t.id === 'renF') { const id = t.dataset.id; editFolder = null; setTimeout(renderSide); if (name && name !== t.defaultValue) renameFolder(id, name); }
 });
+/* Folder order: siblings get evenly spaced `order` values; only changed folders are saved */
+function placeFolder(id, parent, index, siblings = kids(parent).filter((x) => x.id !== id)) {
+  const f = fById(id);
+  if (!f) return;
+  const list = [...siblings];
+  list.splice(Math.min(index, list.length), 0, f);
+  const changed = [];
+  list.forEach((x, i) => {
+    const order = (i + 1) * 1000, par = x.id === id ? parent : x.parent || '';
+    if (x.order !== order || (x.parent || '') !== par) { x.order = order; x.parent = par; changed.push(x); }
+  });
+  if (parent) collapsed.delete(parent);
+  renderAll();
+  for (const x of changed) api(`/api/folders?id=${enc(x.id)}`, { method: 'PATCH', body: { order: x.order, parent: x.parent || '' } }).catch((er) => toast(er.message));
+}
+let dragFolder = null;
+const clearFolderMarks = () => document.querySelectorAll('.fold.drop,.fold.before,.fold.after').forEach((x) => x.classList.remove('drop', 'before', 'after'));
+// Top or bottom edge of a row = above / below it; the middle = inside it
+function folderZone(e, row) {
+  const r = row.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
+  return y < 0.3 ? 'before' : y > 0.7 ? 'after' : 'drop';
+}
+sideEl.addEventListener('dragstart', (e) => {
+  const row = e.target.closest && e.target.closest('.fold[data-fid]');
+  if (!row) return;
+  dragFolder = row.dataset.fid;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', dragFolder);
+  setTimeout(() => row.classList.add('dragging'));
+});
+sideEl.addEventListener('dragend', () => { dragFolder = null; clearFolderMarks(); document.querySelectorAll('.fold.dragging').forEach((x) => x.classList.remove('dragging')); });
+sideEl.addEventListener('dragover', (e) => {
+  if (!dragFolder) return;
+  const row = e.target.closest('.fold[data-fid]');
+  if (!row || desc(dragFolder).has(row.dataset.fid)) { clearFolderMarks(); return; }
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  const z = folderZone(e, row);
+  clearFolderMarks();
+  row.classList.add(z);
+}, true);
+sideEl.addEventListener('drop', (e) => {
+  if (!dragFolder) return;
+  e.preventDefault(); e.stopPropagation();
+  const id = dragFolder, row = e.target.closest('.fold[data-fid]');
+  dragFolder = null;
+  clearFolderMarks();
+  if (!row || desc(id).has(row.dataset.fid)) return;
+  const target = fById(row.dataset.fid), z = folderZone(e, row);
+  if (z === 'drop') { placeFolder(id, target.id, Infinity); return toast(`Moved into ${target.name}`); }
+  const sib = kids(target.parent).filter((x) => x.id !== id);
+  placeFolder(id, target.parent || '', sib.findIndex((x) => x.id === target.id) + (z === 'after' ? 1 : 0), sib);
+}, true);
 sideEl.addEventListener('dragover', (e) => {
   const d = e.target.closest('[data-drop]');
   if (!d || !dragIds) return;
@@ -658,6 +714,11 @@ $('#pop').addEventListener('click', async (e) => {
   const id = b.dataset.id, fp = b.dataset.fp;
   if (fp === 'rename') { closePop(); editFolder = id; newFolderParent = null; renderSide(); }
   else if (fp === 'sub') { closePop(); collapsed.delete(id); newFolderParent = id; editFolder = null; renderSide(); }
+  else if (fp === 'up' || fp === 'down') {
+    closePop();
+    const f = fById(id), sib = kids(f.parent).filter((x) => x.id !== id), at = kids(f.parent).findIndex((x) => x.id === id);
+    placeFolder(id, f.parent || '', Math.max(0, at + (fp === 'up' ? -1 : 1)), sib);
+  }
   else if (fp === 'top') { closePop(); const f = fById(id); if (f) f.parent = ''; renderAll(); api(`/api/folders?id=${enc(id)}`, { method: 'PATCH', body: { parent: '' } }).catch((er) => toast(er.message)); }
   else if (fp === 'del') {
     if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Click again: items move up a level'; return; }
