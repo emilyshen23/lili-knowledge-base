@@ -35,22 +35,19 @@
 
 <div class="scrim" id="scrim">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="addH">
-    <h2 id="addH">Quick add <button class="btn" data-close="add" aria-label="Close">Esc</button></h2>
-    <textarea class="field" id="aLinks" rows="2" placeholder="Paste links — one per line, each becomes its own card"></textarea>
-    <div class="drop" id="drop">Drop or paste screenshots, GIFs or screen recordings · <label>browse<input type="file" id="aFiles" multiple accept="image/*,video/*" hidden></label></div>
+    <div class="mhead"><h2 id="addH">Quick add</h2><button class="kbd" data-close="add" aria-label="Close">esc</button></div>
+    <textarea class="field lg" id="aLinks" rows="1" placeholder="Paste a link (one per line for several)"></textarea>
+    <div class="drop" id="drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4"/></svg><span>Drop screenshots or recordings, or <label>browse<input type="file" id="aFiles" multiple accept="image/*,video/*" hidden></label></span></div>
     <div class="thumbs" id="thumbs"></div>
-    <textarea class="field" id="aText" placeholder="Note, or paste a whole doc (workflows, checklists, QA steps)…"></textarea>
-    <div class="mrow">
-      <select class="sel-in" id="aType" aria-label="Type"><option value="auto">Type: auto</option><option value="reference">Reference</option><option value="resource">Resource</option><option value="person">Person / portfolio</option><option value="idea">Idea</option><option value="workflow">Workflow</option></select>
-      <select class="sel-in" id="aFolder" aria-label="Folder"></select>
-    </div>
-    <div class="mrow">
-      <label class="chk"><input type="checkbox" id="aVet">Already vetted</label>
-      <label class="chk"><input type="checkbox" id="aStar">★ Try soon</label>
+    <textarea class="field" id="aText" rows="3" placeholder="Add a note, or paste a whole doc"></textarea>
+    <div class="mopts">
+      <label class="pick-sel"><span>Type</span><select id="aType"><option value="auto">Auto</option><option value="reference">Reference</option><option value="resource">Resource</option><option value="person">Person / portfolio</option><option value="idea">Idea</option><option value="workflow">Workflow</option></select></label>
+      <label class="pick-sel"><span>Folder</span><select id="aFolder"></select></label>
       <span class="sp"></span>
-      <button class="btn primary" id="aSave">Save <span style="opacity:.6">⌘↵</span></button>
+      <button type="button" class="chip tog" id="aVet" aria-pressed="false">Vetted</button>
+      <button type="button" class="chip tog star" id="aStar" aria-pressed="false">★ Try soon</button>
     </div>
-    <p class="hint" id="aHint">Claude files each item: title, summary, tags, collection and folder. Links get a preview image automatically.</p>
+    <div class="mfoot"><p class="hint" id="aHint"></p><button class="btn primary" id="aSave">Save <span class="kbd">⌘↵</span></button></div>
   </div>
 </div>
 
@@ -68,16 +65,6 @@
 <div class="jobs" id="jobs" role="status"><i></i><span id="jobsT"></span></div>
 <div class="dropov" id="dropov">Drop to add to your library</div>
 <div class="toast" id="toast" role="status"></div>
-
-<div class="login" id="login">
-  <form id="loginForm">
-    <div class="logo">E</div>
-    <h1>Your library</h1>
-    <input class="field" id="pw" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password">
-    <p class="err" id="loginErr"></p>
-    <button class="btn primary" type="submit">Sign in</button>
-  </form>
-</div>
 
 <div class="orb" id="orb" aria-hidden="true"></div>
 <script src="/app.js" type="module"></script>

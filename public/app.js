@@ -8,7 +8,7 @@ const P = {
   bulb: 'M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0012 3z', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
   folder: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z', stack: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', chat: 'M4 5h16v11H8l-4 4z',
   pulse: 'M3 12h4l2-6 4 12 2-6h6', pages: 'M5 3h10l4 4v14H5zM15 3v4h4', check: 'M5 12l5 5 9-10', refresh: 'M20 11a8 8 0 10-2.3 5.7M20 4v7h-7',
-  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z', box: 'M5 5h14v14H5z',
 };
 const I = (n, cls = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${cls}"><path d="${P[n]}"/></svg>`;
 const TYPES = { reference: 'References', resource: 'Resources', person: 'People', idea: 'Ideas', workflow: 'Workflows' };
@@ -56,7 +56,6 @@ async function api(path, opt = {}) {
   else if (opt.body !== undefined) { init.body = JSON.stringify(opt.body); init.headers['content-type'] = 'application/json'; }
   let res;
   try { res = await fetch(path, init); } catch { throw { code: 'network', message: 'You seem to be offline' }; }
-  if (res.status === 401 && !path.startsWith('/api/session')) { showLogin(true); throw { code: 'auth', message: 'Signed out' }; }
   let data = null;
   try { data = await res.json(); } catch {}
   if (!res.ok) throw { code: res.status, message: (data && data.error) || 'Something went wrong' };
@@ -71,7 +70,7 @@ function save(id, patch) {
   wq[id] = (wq[id] || Promise.resolve())
     .then(() => api(`/api/item?id=${enc(id)}`, { method: 'PATCH', body: patch }))
     .then((r) => { if (r && r.item) { setItem(r.item); renderAll(); } })
-    .catch((e) => { if (e.code !== 'auth') toast(e.message || 'Couldn’t save that change'); });
+    .catch((e) => { toast(e.message || 'Couldn’t save that change'); });
   return wq[id];
 }
 
@@ -113,7 +112,6 @@ async function run() {
         if (r.error) toast(r.error);
       }
     } catch (e) {
-      if (e.code === 'auth') { jobs.length = 0; break; }
       const it = byId(j.id);
       if (j.kind === 'enrich' && it && it.state === 'filing') setItem({ ...it, state: '' });
       if (e.code !== 404) toast(e.message || 'A background task failed');
@@ -179,7 +177,6 @@ function renderSide() {
   const pl = Object.entries(pats).sort((x, y) => y[1] - x[1]);
   if (pl.length) h += `<div class="grp">Collections</div>` + pl.slice(0, 30).map(([p, n]) => navBtn(`data-pat="${esc(p)}"`, 'stack', p, n, st.pat === p)).join('');
   h += `<div class="grp">Wiki</div>` + [['chat', 'Ask'], ['pulse', 'Health'], ['pages', 'All pages']].map(([i, n]) => `<button class="nav" disabled>${I(i)}<span class="nm">${n}</span><span class="soon">Soon</span></button>`).join('');
-  h += `<div class="side-foot"><button data-act="logout">Sign out</button></div>`;
   $('#side').innerHTML = h;
   const inp = $('#newF') || $('#renF');
   if (inp) { inp.focus(); if (inp.id === 'renF') inp.select(); }
@@ -208,23 +205,24 @@ function mediaHtml(it) {
     ? `<video src="${safeSrc(f.url)}" ${safeSrc(f.poster) ? `poster="${safeSrc(f.poster)}"` : ''} muted loop playsinline preload="metadata"></video>`
     : `<img src="${safeSrc(f.url)}" alt="" loading="lazy">`;
   else if (it.body && (it.type === 'workflow' || it.body.length > 160)) h = `<div class="doc">${esc(it.body.slice(0, 420))}</div>`;
-  else h = `<div class="ph ${it.preview === 'pending' && it.url ? 'loading' : ''}"><b>${esc((it.title || it.source || '?')[0])}</b>${esc(it.source || (it.url ? '' : 'No link yet'))}</div>`;
-  return h + (m.length > 1 ? `<span class="n">+${m.length - 1}</span>` : '');
+  else return '';
+  return `<div class="media">${h}${m.length > 1 ? `<span class="n">+${m.length - 1}</span>` : ''}</div>`;
 }
 function card(it) {
   const v = it.status === 'vetted', wait = it.state === 'filing', tags = it.tags || [];
   return `<article class="card ${sel.has(it.id) ? 'picked' : ''}" data-id="${esc(it.id)}" draggable="true" tabindex="0" aria-label="${esc(it.title || 'Untitled')}">
   <div class="path">${it.star ? '<span class="st" title="Try soon">★</span>' : ''}${v ? '<span class="sq" title="Vetted"></span>' : ''}<span title="${esc(pathOf(it))}">${esc(pathOf(it).split('/').slice(-2).join('/'))}</span></div>
   <div class="acts">
+    <button data-a="pick" title="Select" aria-label="Select">${I('box')}</button>
     <button data-a="star" class="${it.star ? 'on' : ''}" title="${it.star ? 'Remove from Try soon' : 'Try soon'}" aria-label="${it.star ? 'Remove from Try soon' : 'Add to Try soon'}">${I('star')}</button>
     <button data-a="vet" title="${v ? 'Move to To review' : 'Mark vetted'}" aria-label="${v ? 'Move to To review' : 'Mark vetted'}">${I(v ? 'inbox' : 'check')}</button>
     <button data-a="refile" title="Re-file with Claude" aria-label="Re-file with Claude">${I('refresh')}</button>
     <button data-a="del" title="Delete" aria-label="Delete">${I('trash')}</button>
   </div>
   <h3>${esc(it.title || 'Untitled')}</h3>
-  <div class="media">${mediaHtml(it)}<button class="pick" data-a="pick" aria-label="Select">${I('check')}</button></div>
-  <p class="sum ${wait ? 'wait' : ''}">${wait ? 'Claude is filing this…' : esc(it.summary || '')}</p>
-  <div class="foot">${tags.slice(0, 2).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}${tags.length > 2 ? `<span>+${tags.length - 2}</span>` : ''}<span class="dom">${esc(it.source || '')}</span></div>
+  ${mediaHtml(it)}
+  ${wait ? '<p class="sum wait">Claude is filing this…</p>' : it.summary ? `<p class="sum">${esc(it.summary)}</p>` : ''}
+  ${tags.length || it.source ? `<div class="foot">${tags.slice(0, 2).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}${tags.length > 2 ? `<span>+${tags.length - 2}</span>` : ''}<span class="dom">${esc(it.source || '')}</span></div>` : ''}
 </article>`;
 }
 function renderGrid() {
@@ -234,9 +232,8 @@ function renderGrid() {
   if (!loaded) { g.innerHTML = '<div class="sk"></div>'.repeat(8); return; }
   const list = visible();
   if (!list.length) {
-    g.innerHTML = items.length
-      ? `<div class="empty"><b>Nothing matches</b>Try clearing a filter or the search.</div>`
-      : `<div class="empty"><b>Your library is empty</b><span>Press ⌘K, or paste a screenshot or link anywhere on this page.</span><button class="btn primary" data-seed="1">Load my starter library</button><span class="hint">Design resources, DialKit, and your portfolio list with your notes</span></div>`;
+    const filtered = st.q || st.tag || st.disc || st.plat || st.status !== 'any';
+    g.innerHTML = `<div class="empty"><b>None</b>${filtered ? '<span>Nothing matches these filters.</span>' : items.length ? '' : '<span>Press ⌘K, or paste a screenshot or link anywhere.</span><button class="btn" data-seed="1">Load starter library</button>'}</div>`;
     return;
   }
   g.innerHTML = list.map(card).join('');
@@ -313,7 +310,6 @@ async function uploadFiles(files) {
         media.push({ url: await upload(img, f.name || 'image'), kind: 'image', source: 'upload' });
       }
     } catch (e) {
-      if (e.code === 'auth') throw e;
       toast(e.message || `Couldn’t upload ${f.name || 'a file'}`);
     }
   }
@@ -338,7 +334,7 @@ async function createItem(g, opts) {
 async function deleteItems(ids) {
   let n = 0;
   for (const id of ids) {
-    try { await api(`/api/item?id=${enc(id)}`, { method: 'DELETE' }); } catch (e) { if (e.code === 'auth') return; toast(e.message); continue; }
+    try { await api(`/api/item?id=${enc(id)}`, { method: 'DELETE' }); } catch (e) { toast(e.message); continue; }
     items = items.filter((i) => i.id !== id);
     sel.delete(id);
     if (openId === id) closeDetail();
@@ -356,17 +352,17 @@ function moveItems(ids, folder) {
 /* ---------- folders ---------- */
 async function addFolder(name, parent) {
   try { const r = await api('/api/folders', { method: 'POST', body: { name, parent: parent || '' } }); folders.push(r.folder); renderAll(); }
-  catch (e) { if (e.code !== 'auth') toast(e.message); }
+  catch (e) { toast(e.message); }
 }
 async function renameFolder(id, name) {
   const f = fById(id);
   if (f) f.name = name;
   renderAll();
-  try { await api(`/api/folders?id=${enc(id)}`, { method: 'PATCH', body: { name } }); } catch (e) { if (e.code !== 'auth') toast(e.message); }
+  try { await api(`/api/folders?id=${enc(id)}`, { method: 'PATCH', body: { name } }); } catch (e) { toast(e.message); }
 }
 async function deleteFolder(id) {
   const f = fById(id);
-  try { await api(`/api/folders?id=${enc(id)}`, { method: 'DELETE' }); } catch (e) { if (e.code !== 'auth') toast(e.message); return; }
+  try { await api(`/api/folders?id=${enc(id)}`, { method: 'DELETE' }); } catch (e) { toast(e.message); return; }
   if (st.folder === id) st.folder = null;
   await refresh();
   toast(`Deleted “${f ? f.name : 'folder'}”. Its items moved up a level`);
@@ -387,24 +383,24 @@ function renderThumbs() { $('#thumbs').innerHTML = staged.map((s, i) => `<div cl
 function addStaged(files) { for (const f of files) if (/^(image|video)\//.test(f.type)) staged.push({ file: f, url: URL.createObjectURL(f) }); renderThumbs(); }
 function openAdd(o = {}) {
   if (!$('#scrim').classList.contains('open')) {
-    $('#aLinks').value = ''; $('#aText').value = ''; $('#aType').value = 'auto'; $('#aVet').checked = false; $('#aStar').checked = st.star;
+    $('#aLinks').value = ''; $('#aText').value = ''; $('#aType').value = 'auto'; setTog('#aVet', false); setTog('#aStar', st.star); $('#aLinks').style.height = '';
     staged.forEach((s) => URL.revokeObjectURL(s.url)); staged = [];
   }
-  $('#aFolder').innerHTML = folderOpts(st.folder || '', `<option value="auto">Folder: ${cfg.ai ? 'let Claude sort' : 'none'}</option><option value="">No folder</option>`);
+  $('#aFolder').innerHTML = folderOpts(st.folder || '', `${cfg.ai ? '<option value="auto">Auto</option>' : ''}<option value="">None</option>`);
   if (st.folder) $('#aFolder').value = st.folder;
-  $('#aHint').textContent = cfg.ai
-    ? 'Claude files each item: title, summary, tags, collection and folder. Links get a preview image automatically.'
-    : 'Links get a preview image automatically. Add ANTHROPIC_API_KEY in Vercel to have Claude file items for you.';
+  $('#aHint').textContent = cfg.ai ? 'Claude titles, tags and files it for you.' : 'Auto-filing is off until you add an Anthropic key.';
   if (o.links) $('#aLinks').value = ($('#aLinks').value ? $('#aLinks').value + '\n' : '') + o.links;
   if (o.files) addStaged(o.files); else renderThumbs();
   $('#scrim').classList.add('open');
   setTimeout(() => $('#aLinks').focus(), 0);
 }
 const closeAdd = () => $('#scrim').classList.remove('open');
+const setTog = (sel, on) => $(sel).setAttribute('aria-pressed', on ? 'true' : 'false');
+const isTog = (sel) => $(sel).getAttribute('aria-pressed') === 'true';
 async function submitAdd() {
   const raw = $('#aLinks').value.trim(), links = raw.split(/\s+/).filter((s) => /^https?:\/\/\S+\.\S+/i.test(s));
   const text = $('#aText').value.trim(), files = staged.map((s) => s.file);
-  const opts = { type: $('#aType').value, folder: $('#aFolder').value, vetted: $('#aVet').checked, star: $('#aStar').checked };
+  const opts = { type: $('#aType').value, folder: $('#aFolder').value, vetted: isTog('#aVet'), star: isTog('#aStar') };
   if (raw && !links.length && !text && !files.length) return toast('That doesn’t look like a link');
   if (!links.length && !files.length && !text) return toast('Add a link, a file or some text');
   closeAdd();
@@ -419,7 +415,7 @@ async function submitAdd() {
   toast(groups.length > 1 ? `Saving ${groups.length} items…` : 'Saving…');
   let n = 0;
   for (const g of groups) {
-    try { await createItem(g, opts); n++; } catch (e) { if (e.code === 'auth') return; toast(e.message || 'Couldn’t save that item'); }
+    try { await createItem(g, opts); n++; } catch (e) { toast(e.message || 'Couldn’t save that item'); }
   }
   if (n) toast(n > 1 ? `Saved ${n} items` : 'Saved');
 }
@@ -460,7 +456,7 @@ function renderDetail() {
   <label class="f">Summary<textarea class="field" id="dSum" rows="3">${esc(it.summary || '')}</textarea></label>
   <label class="f">Tags<input class="field" id="dTags" value="${esc((it.tags || []).join(', '))}" placeholder="comma, separated"></label>
   <div class="lbl">Notes and content<button class="link" data-d="edit">${it.body ? 'Edit' : 'Add'}</button></div>
-  <div id="dBody">${it.body ? `<div class="md">${md(it.body)}</div>` : '<p class="meta">Nothing yet.</p>'}</div>
+  <div id="dBody">${it.body ? `<div class="md">${md(it.body)}</div>` : '<p class="meta">None</p>'}</div>
   <p class="meta">Added ${new Date(it.createdAt || Date.now()).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}${it.source ? ' · ' + esc(it.source) : ''}</p>`;
 }
 function openDetail(id) { openId = id; editingBody = false; renderDetail(); $('#drawer').classList.add('open'); $('#drawer').scrollTop = 0; }
@@ -476,7 +472,6 @@ sideEl.addEventListener('click', async (e) => {
   const d = b.dataset;
   if (d.act === 'add') { closeMenu(); return openAdd(); }
   if (d.act === 'newfolder') { newFolderParent = ''; editFolder = null; return renderSide(); }
-  if (d.act === 'logout') { await api('/api/session', { method: 'DELETE' }).catch(() => {}); return showLogin(false); }
   if (d.fmenu) {
     e.stopPropagation();
     const f = fById(d.fmenu);
@@ -568,7 +563,7 @@ grid.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-seed]');
     b.disabled = true; b.textContent = 'Loading…';
     try { await api('/api/seed', { method: 'POST' }); await refresh(); toast('Starter library loaded. Previews are loading in the background'); }
-    catch (er) { if (er.code !== 'auth') toast(er.message); b.disabled = false; b.textContent = 'Load my starter library'; }
+    catch (er) { toast(er.message); b.disabled = false; b.textContent = 'Load starter library'; }
     return;
   }
   const c = e.target.closest('.card');
@@ -629,6 +624,8 @@ $('#scrim').addEventListener('click', (e) => {
   if (r) { const s = staged.splice(+r.dataset.rm, 1)[0]; if (s) URL.revokeObjectURL(s.url); renderThumbs(); }
 });
 $('#aSave').onclick = submitAdd;
+for (const id of ['#aVet', '#aStar']) $(id).onclick = () => setTog(id, !isTog(id));
+$('#aLinks').addEventListener('input', (e) => { const t = e.target; t.style.height = ''; t.style.height = Math.min(t.scrollHeight + 2, 200) + 'px'; });
 $('#aFiles').onchange = (e) => { addStaged([...e.target.files]); e.target.value = ''; };
 const dz = $('#drop');
 dz.addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); dz.classList.add('hot'); });
@@ -700,7 +697,7 @@ document.addEventListener('keydown', (e) => {
 });
 document.addEventListener('paste', (e) => {
   const cd = e.clipboardData;
-  if (!cd || !loaded || $('#login').classList.contains('on')) return;
+  if (!cd || !loaded) return;
   const files = [...cd.files].filter((f) => /^(image|video)\//.test(f.type)), inModal = $('#scrim').classList.contains('open');
   if (files.length) { e.preventDefault(); if (inModal) addStaged(files); else openAdd({ files }); return; }
   if (inModal || (e.target.closest && e.target.closest('input,textarea'))) return;
@@ -720,27 +717,22 @@ document.addEventListener('drop', (e) => {
 });
 addEventListener('hashchange', () => { readHash(); renderAll(); });
 
-/* ---------- sign in + start ---------- */
-function showLogin(expired) {
-  loaded = false;
-  $('#login').classList.add('on');
-  $('#loginErr').textContent = expired ? 'Signed out. Sign in again.' : '';
-  setTimeout(() => $('#pw').focus(), 0);
-}
-$('#loginForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  $('#loginErr').textContent = '';
-  try {
-    await api('/api/session', { method: 'POST', body: { password: $('#pw').value } });
-    $('#pw').value = '';
-    $('#login').classList.remove('on');
-    boot();
-  } catch (er) { $('#loginErr').textContent = er.message || 'Couldn’t sign in'; }
-});
+/* ---------- start ---------- */
 async function refresh() {
   const r = await api('/api/items');
   items = r.items || [];
   folders = r.folders || [];
+  // First visit: load the starter library (your resources + portfolios) automatically.
+  let seeded = false;
+  try { seeded = localStorage.getItem('library-seeded') === '1'; } catch {}
+  if (!items.length && !folders.length && !seeded) {
+    try {
+      await api('/api/seed', { method: 'POST' });
+      try { localStorage.setItem('library-seeded', '1'); } catch {}
+      return refresh();
+    } catch {}
+  }
+  if (items.length) { try { localStorage.setItem('library-seeded', '1'); } catch {} }
   loaded = true;
   renderAll();
   queueBackgroundWork();
@@ -749,14 +741,9 @@ async function boot() {
   renderAll();
   let s;
   try { s = await api('/api/session'); } catch { $('#grid').innerHTML = '<div class="empty"><b>Can’t reach the server</b>Check your connection and refresh.</div>'; return; }
-  if (!s.authed) {
-    showLogin(false);
-    if (!s.passwordSet) $('#loginErr').textContent = 'No password set yet. Add LIBRARY_PASSWORD in Vercel → Settings → Environment Variables, then redeploy.';
-    return;
-  }
   cfg = s;
   try { await refresh(); }
-  catch (e) { if (e.code !== 'auth') $('#grid').innerHTML = `<div class="empty"><b>Your library couldn’t load</b>${esc(e.message || '')}</div>`; }
+  catch (e) { $('#grid').innerHTML = `<div class="empty"><b>Your library couldn’t load</b>${esc(e.message || '')}</div>`; }
 }
 readHash();
 boot();
