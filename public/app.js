@@ -478,20 +478,17 @@ const closePop = () => { $('#pop').classList.remove('open'); $('#pop').innerHTML
 /* ---------- quick add ---------- */
 function renderThumbs() { $('#thumbs').innerHTML = staged.map((s, i) => `<div class="th">${s.file.type.startsWith('video/') ? `<video src="${s.url}" muted></video>` : `<img src="${s.url}" alt="">`}<button data-rm="${i}" aria-label="Remove">×</button></div>`).join(''); }
 function addStaged(files) { for (const f of files) if (/^(image|video)\//.test(f.type)) staged.push({ file: f, url: URL.createObjectURL(f) }); renderThumbs(); }
-/* Type and folder are one-click chips (no dropdowns). A top-level folder's
-   sub-folders appear in a second row once it (or one of them) is picked. */
+/* Type and folder are one-click chips (no dropdowns). Every folder shows at
+   once: each top-level folder starts a group, its sub-folders follow it. */
 const ADD_TYPES = [['auto', 'Auto'], ['reference', 'Reference'], ['resource', 'Resource'], ['person', 'Person'], ['idea', 'Idea'], ['workflow', 'Workflow']];
 const addPick = { type: 'auto', folder: '' };
 const pickBtn = (attr, val, label, on) => `<button type="button" class="chip pick ${on ? 'on' : ''}" ${attr}="${esc(val)}" role="radio" aria-checked="${on}">${esc(label)}</button>`;
 function renderPicks() {
   $('#aTypes').innerHTML = ADD_TYPES.map(([v, l]) => pickBtn('data-pick-type', v, l, addPick.type === v)).join('');
-  const chain = fchain(addPick.folder), top = chain.length ? chain[0].id : '';
   const lead = [...(cfg.ai ? [['auto', 'Auto']] : []), ['', 'None']];
-  $('#aFolders').innerHTML = lead.map(([v, l]) => pickBtn('data-pick-folder', v, l, addPick.folder === v)).join('') +
-    kids('').map((f) => pickBtn('data-pick-folder', f.id, f.name, top === f.id)).join('');
-  const subs = top ? kids(top) : [];
-  $('#aSubs').innerHTML = subs.map((f) => pickBtn('data-pick-folder', f.id, f.name, addPick.folder === f.id || chain.some((c) => c.id === f.id))).join('');
-  $('#aSubs').hidden = !subs.length;
+  const all = (p, d = 0) => (d > 8 ? [] : kids(p).flatMap((f) => [f, ...all(f.id, d + 1)]));
+  $('#aFolders').innerHTML = `<div class="picks">${lead.map(([v, l]) => pickBtn('data-pick-folder', v, l, addPick.folder === v)).join('')}</div>` +
+    kids('').map((top) => `<div class="picks fgroup">${pickBtn('data-pick-folder', top.id, top.name, addPick.folder === top.id)}${all(top.id).map((f) => pickBtn('data-pick-folder', f.id, f.name, addPick.folder === f.id)).join('')}</div>`).join('');
 }
 function openAdd(o = {}) {
   if (!$('#scrim').classList.contains('open')) {
@@ -507,8 +504,9 @@ function openAdd(o = {}) {
   setTimeout(() => $('#aTitle').focus(), 0);
 }
 const closeAdd = () => $('#scrim').classList.remove('open');
-const setTog = (sel, on) => $(sel).setAttribute('aria-pressed', on ? 'true' : 'false');
-const isTog = (sel) => $(sel).getAttribute('aria-pressed') === 'true';
+// Vetted / Try soon are on-off switches
+const setTog = (sel, on) => $(sel).setAttribute('aria-checked', on ? 'true' : 'false');
+const isTog = (sel) => $(sel).getAttribute('aria-checked') === 'true';
 async function submitAdd() {
   const raw = $('#aLinks').value.trim(), links = raw.split(/\s+/).filter((s) => /^https?:\/\/\S+\.\S+/i.test(s));
   const text = $('#aText').value.trim(), files = staged.map((s) => s.file), title = $('#aTitle').value.trim();
@@ -859,14 +857,7 @@ $('#aSave').onclick = submitAdd;
 $('#addBtn').onclick = () => openAdd();
 for (const id of ['#aVet', '#aStar']) $(id).onclick = () => setTog(id, !isTog(id));
 $('#aTypes').onclick = (e) => { const b = e.target.closest('[data-pick-type]'); if (b) { addPick.type = b.dataset.pickType; renderPicks(); } };
-for (const id of ['#aFolders', '#aSubs']) $(id).onclick = (e) => {
-  const b = e.target.closest('[data-pick-folder]');
-  if (!b) return;
-  const v = b.dataset.pickFolder;
-  // Tapping the picked sub-folder again goes back up to its parent
-  addPick.folder = v && addPick.folder === v && id === '#aSubs' ? (fById(v)?.parent || '') : v;
-  renderPicks();
-};
+$('#aFolders').onclick = (e) => { const b = e.target.closest('[data-pick-folder]'); if (b) { addPick.folder = b.dataset.pickFolder; renderPicks(); } };
 $('#aTitle').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); $('#aLinks').focus(); } });
 $('#aLinks').addEventListener('input', (e) => { const t = e.target; t.style.height = ''; t.style.height = Math.min(t.scrollHeight + 2, 200) + 'px'; });
 $('#aFiles').onchange = (e) => { addStaged([...e.target.files]); e.target.value = ''; };
