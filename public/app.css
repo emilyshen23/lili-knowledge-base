@@ -186,8 +186,16 @@ body.is-home .facets, body.is-home #stSeg, body.is-home #tagBtn, body.is-home #s
 .mhead .kbd { min-height: 24px; padding: 0 7px; }
 .mhead .kbd:hover { color: var(--ink); border-color: var(--mute); }
 .field.lg { font-size: 15px; padding: 12px 14px; min-height: 48px; resize: none; overflow: hidden; line-height: 1.45; background: #0c0c0c; }
-.mopts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto auto; gap: 8px; align-items: center; }
-.mopts .sp { display: none; }
+/* Quick add: type and folder as one-click chips instead of dropdowns */
+.pickrow { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; align-items: start; }
+.pick-label { padding-top: 9px; font: 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.pick-stack { display: grid; gap: 8px; }
+.picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.picks.sub { padding: 8px 0 0 12px; border-left: 1px solid var(--line2); }
+.picks.sub[hidden] { display: none; }
+.chip.pick { min-height: 34px; padding: 4px 13px; border-radius: 8px; font-size: 13px; }
+.chip.pick.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.picks.sub .chip.pick { min-height: 30px; font-size: 12.5px; }
 .pick-sel { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; background: #111; min-height: 34px; padding-left: 11px; }
 .pick-sel:hover { border-color: var(--line2); }
 .pick-sel span { font: 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
@@ -279,7 +287,7 @@ html.orb-on .orb.hide { opacity: 0; }
 html.orb-on, html.orb-on *:not(input):not(textarea) { cursor: none !important; }
 html.orb-on input[type=checkbox], html.orb-on input[type=file] { cursor: none !important; }
 
-@media (max-width: 560px) { .mopts { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) { .pickrow { grid-template-columns: 1fr; gap: 6px; } .pick-label { padding-top: 0; } }
 @media (max-width: 820px) {
   .app { grid-template-columns: minmax(0, 1fr); }
   .side { position: fixed; left: 0; top: 0; bottom: 0; width: 264px; z-index: 55; transform: translateX(-102%); transition: transform .2s; }

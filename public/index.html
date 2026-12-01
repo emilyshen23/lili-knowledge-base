@@ -37,17 +37,17 @@
 <div class="scrim" id="scrim">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="addH">
     <div class="mhead"><h2 id="addH">Quick add</h2><button class="kbd" data-close="add" aria-label="Close">esc</button></div>
-    <textarea class="field lg" id="aLinks" rows="1" placeholder="Paste a link (one per line for several)"></textarea>
+    <input class="field lg" id="aTitle" type="text" autocomplete="off" placeholder="Title">
+    <textarea class="field lg" id="aLinks" rows="1" placeholder="Hyperlink (one per line for several)"></textarea>
     <div class="drop" id="drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4"/></svg><span>Drop screenshots or recordings, or <label>browse<input type="file" id="aFiles" multiple accept="image/*,video/*" hidden></label></span></div>
     <div class="thumbs" id="thumbs"></div>
     <textarea class="field" id="aText" rows="3" placeholder="Add a note, or paste a whole doc"></textarea>
-    <div class="mopts">
-      <label class="pick-sel"><span>Type</span><select id="aType"><option value="auto">Auto</option><option value="reference">Reference</option><option value="resource">Resource</option><option value="person">Person / portfolio</option><option value="idea">Idea</option><option value="workflow">Workflow</option></select></label>
-      <label class="pick-sel"><span>Folder</span><select id="aFolder"></select></label>
-      <span class="sp"></span>
+    <div class="pickrow"><span class="pick-label">Type</span><div class="picks" id="aTypes" role="radiogroup" aria-label="Type"></div></div>
+    <div class="pickrow"><span class="pick-label">Folder</span><div class="pick-stack"><div class="picks" id="aFolders" role="radiogroup" aria-label="Folder"></div><div class="picks sub" id="aSubs" role="radiogroup" aria-label="Sub-folder"></div></div></div>
+    <div class="pickrow"><span class="pick-label">Mark</span><div class="picks">
       <button type="button" class="chip tog" id="aVet" aria-pressed="false">Vetted</button>
       <button type="button" class="chip tog star" id="aStar" aria-pressed="false">★ Try soon</button>
-    </div>
+    </div></div>
     <div class="mfoot"><p class="hint" id="aHint"></p><button class="btn primary" id="aSave">Save <span class="kbd">⌘↵</span></button></div>
   </div>
 </div>
