@@ -8,7 +8,7 @@ const P = {
   bulb: 'M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0012 3z', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
   folder: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z', stack: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', chat: 'M4 5h16v11H8l-4 4z',
   pulse: 'M3 12h4l2-6 4 12 2-6h6', pages: 'M5 3h10l4 4v14H5zM15 3v4h4', check: 'M5 12l5 5 9-10', refresh: 'M20 11a8 8 0 10-2.3 5.7M20 4v7h-7',
-  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z', box: 'M5 5h14v14H5z', chev: 'M9 6l6 6-6 6', home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', shots: 'M4 5h16v14H4zM8 15l3-3 2 2 3-3 4 4M9 9.5h.01',
+  hr: 'M4 12h16', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z', box: 'M5 5h14v14H5z', chev: 'M9 6l6 6-6 6', home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', shots: 'M4 5h16v14H4zM8 15l3-3 2 2 3-3 4 4M9 9.5h.01',
 };
 const I = (n, cls = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${cls}"><path d="${P[n]}"/></svg>`;
 const TYPES = { reference: 'References', resource: 'Resources', person: 'People', idea: 'Ideas', workflow: 'Workflows' };
@@ -228,7 +228,7 @@ function mediaHtml(it) {
   if (f && safeSrc(f.url)) h = f.kind === 'video'
     ? `<video src="${safeSrc(f.url)}" ${safeSrc(f.poster) ? `poster="${safeSrc(f.poster)}"` : ''} muted loop playsinline preload="metadata"></video>`
     : `<img src="${safeSrc(f.url)}" alt="" loading="lazy">`;
-  else if (it.body && (it.type === 'workflow' || it.body.length > 160)) h = `<div class="doc">${esc(it.body.slice(0, 420))}</div>`;
+  else if (it.body && (it.type === 'workflow' || it.body.length > 160)) h = `<div class="doc">${md(it.body.slice(0, 600))}</div>`;
   else return '';
   return `<div class="media">${h}${m.length > 1 ? `<span class="n">+${m.length - 1}</span>` : ''}</div>`;
 }
@@ -480,10 +480,14 @@ function renderThumbs() { $('#thumbs').innerHTML = staged.map((s, i) => `<div cl
 function addStaged(files) { for (const f of files) if (/^(image|video)\//.test(f.type)) staged.push({ file: f, url: URL.createObjectURL(f) }); renderThumbs(); }
 /* Type and folder are one-click chips (no dropdowns). Every folder shows at
    once: each top-level folder starts a group, its sub-folders follow it. */
+$('#aTextWrap').innerHTML = rteBar() + rteArea('aText', '', 'Add a note, or paste a whole doc');
+rteEmpty($('#aText'));
 const ADD_TYPES = [['auto', 'Auto'], ['reference', 'Reference'], ['resource', 'Resource'], ['person', 'Person'], ['idea', 'Idea'], ['workflow', 'Workflow']];
 const addPick = { type: 'auto', folder: '' };
 const pickBtn = (attr, val, label, on) => `<button type="button" class="chip pick ${on ? 'on' : ''}" ${attr}="${esc(val)}" role="radio" aria-checked="${on}">${esc(label)}</button>`;
 function renderPicks() {
+  // Workflows are long docs: give them a tall editor
+  $('#aTextWrap').classList.toggle('tall', addPick.type === 'workflow');
   $('#aTypes').innerHTML = ADD_TYPES.map(([v, l]) => pickBtn('data-pick-type', v, l, addPick.type === v)).join('');
   const lead = [...(cfg.ai ? [['auto', 'Auto']] : []), ['', 'None']];
   const all = (p, d = 0) => (d > 8 ? [] : kids(p).flatMap((f) => [f, ...all(f.id, d + 1)]));
@@ -492,7 +496,7 @@ function renderPicks() {
 }
 function openAdd(o = {}) {
   if (!$('#scrim').classList.contains('open')) {
-    $('#aTitle').value = ''; $('#aLinks').value = ''; $('#aText').value = ''; addPick.type = 'auto'; setTog('#aVet', false); setTog('#aStar', st.star); $('#aLinks').style.height = '';
+    $('#aTitle').value = ''; $('#aLinks').value = ''; $('#aText').innerHTML = ''; rteEmpty($('#aText')); $('#aTextWrap').classList.remove('long'); addPick.type = TYPES[st.view] ? st.view : 'auto'; setTog('#aVet', false); setTog('#aStar', st.star); $('#aLinks').style.height = '';
     staged.forEach((s) => URL.revokeObjectURL(s.url)); staged = [];
     addPick.folder = st.folder || (cfg.ai ? 'auto' : '');
   }
@@ -509,7 +513,7 @@ const setTog = (sel, on) => $(sel).setAttribute('aria-checked', on ? 'true' : 'f
 const isTog = (sel) => $(sel).getAttribute('aria-checked') === 'true';
 async function submitAdd() {
   const raw = $('#aLinks').value.trim(), links = raw.split(/\s+/).filter((s) => /^https?:\/\/\S+\.\S+/i.test(s));
-  const text = $('#aText').value.trim(), files = staged.map((s) => s.file), title = $('#aTitle').value.trim();
+  const text = rteMd($('#aText')), files = staged.map((s) => s.file), title = $('#aTitle').value.trim();
   // A typed title names a single item; with several links each keeps its own
   const opts = { type: addPick.type, folder: addPick.folder, vetted: isTog('#aVet'), star: isTog('#aStar'), title: links.length > 1 ? '' : title };
   if (raw && !links.length && !text && !files.length) return toast('That doesn’t look like a link');
@@ -573,6 +577,7 @@ function md(src) {
     if (/^\s*```/.test(line)) { if (code) { out += `<pre><code>${esc(buf.join('\n'))}</code></pre>`; buf = []; code = false; } else { close(); code = true; } continue; }
     if (code) { buf.push(line); continue; }
     let m;
+    if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { close(); out += '<hr>'; continue; }
     if ((m = line.match(/^\s*(#{1,3})\s+(.*)/))) { close(); out += `<h${m[1].length + 1}>${inl(m[2])}</h${m[1].length + 1}>`; }
     else if ((m = line.match(/^\s*[-*•]\s+\[([ xX])\]\s+(.*)/))) { if (list !== 'ul') { close(); out += '<ul>'; list = 'ul'; } out += `<li class="task"><input type="checkbox" disabled ${m[1].trim() ? 'checked' : ''}>${inl(m[2])}</li>`; }
     else if ((m = line.match(/^\s*[-*•◦▪]\s+(.*)/))) { if (list !== 'ul') { close(); out += '<ul>'; list = 'ul'; } out += `<li>${inl(m[1])}</li>`; }
@@ -584,11 +589,137 @@ function md(src) {
   close();
   return out;
 }
+/* ---------- note editor: looks formatted as you type, saves as simple markdown ----------
+   Headings (three sizes), plain text, bold, bulleted and numbered lists and dividers.
+   Markdown shortcuts work too: "# ", "## ", "### ", "- ", "1. " and "--- " at the start of a line. */
+function rteBar() {
+  const b = (cmd, label, tip) => `<button type="button" class="rte-btn" data-rte="${cmd}" title="${tip}" aria-label="${tip}">${label}</button>`;
+  return `<div class="rte-bar" role="toolbar" aria-label="Formatting">${b('h2', 'H1', 'Big heading')}${b('h3', 'H2', 'Heading')}${b('h4', 'H3', 'Small heading')}${b('p', 'Text', 'Normal text')}<span class="rte-sep"></span>${b('bold', '<b>B</b>', 'Bold (⌘B)')}${b('ul', I('list'), 'Bulleted list')}${b('ol', '<span class="rte-num">1.</span>', 'Numbered list')}${b('hr', I('hr'), 'Divider')}</div>`;
+}
+function rteArea(id, mdText, placeholder) {
+  return `<div class="rte-area" id="${id}" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true" data-placeholder="${esc(placeholder)}">${mdText ? md(mdText) : ''}</div>`;
+}
+function rteEmpty(area) { area.classList.toggle('is-empty', !area.textContent.trim() && !area.querySelector('hr,li,img')); }
+function rteState(area) {
+  const bar = area.parentElement && area.parentElement.querySelector('.rte-bar');
+  if (!bar) return;
+  const block = String(document.queryCommandValue('formatBlock') || '').toLowerCase();
+  const on = { bold: document.queryCommandState('bold'), ul: document.queryCommandState('insertUnorderedList'), ol: document.queryCommandState('insertOrderedList'), h2: block === 'h2', h3: block === 'h3', h4: block === 'h4' };
+  bar.querySelectorAll('[data-rte]').forEach((b) => b.classList.toggle('on', !!on[b.dataset.rte]));
+}
+function rteRun(area, cmd) {
+  area.focus();
+  if (cmd === 'bold') document.execCommand('bold');
+  else if (cmd === 'ul') document.execCommand('insertUnorderedList');
+  else if (cmd === 'ol') document.execCommand('insertOrderedList');
+  else if (cmd === 'hr') document.execCommand('insertHTML', false, '<hr><p><br></p>');
+  else {
+    // A heading button on a heading of that size turns it back into text
+    const cur = String(document.queryCommandValue('formatBlock') || '').toLowerCase();
+    document.execCommand('formatBlock', false, cur === cmd ? 'p' : cmd);
+  }
+  area.dataset.dirty = '1';
+  rteEmpty(area); rteState(area);
+}
+// Turns the editor's (or a pasted doc's) HTML into the markdown the library stores
+function rteMd(root, pasted = false) {
+  const BLOCK = /^(P|DIV|H[1-6]|UL|OL|LI|HR|PRE|BLOCKQUOTE|SECTION|ARTICLE|HEADER|FOOTER|MAIN|TABLE|TBODY|THEAD|TR)$/;
+  const heads = pasted ? { H1: '#', H2: '##', H3: '###' } : { H2: '#', H3: '##', H4: '###', H1: '#' };
+  const out = [];
+  const inline = (n) => [...n.childNodes].map((c) => {
+    if (c.nodeType === 3) return c.textContent.replace(/ /g, ' ').replace(/\s*\n\s*/g, ' ');
+    if (c.nodeType !== 1) return '';
+    const t = c.tagName;
+    if (t === 'BR') return '\n';
+    if (t === 'UL' || t === 'OL' || t === 'INPUT' || t === 'STYLE' || t === 'SCRIPT') return '';
+    const inner = inline(c);
+    const bold = t === 'B' || t === 'STRONG' || ((t === 'SPAN' || t === 'A') && (parseInt(c.style.fontWeight, 10) >= 600 || c.style.fontWeight === 'bold'));
+    if (bold && inner.trim() && !/\*\*/.test(inner)) { const m = inner.match(/^(\s*)(.*?)(\s*)$/s); return `${m[1]}**${m[2]}**${m[3]}`; }
+    if (t === 'A' && /^https:\/\//.test(c.getAttribute('href') || '') && inner.trim()) return `[${inner.trim()}](${c.getAttribute('href')})`;
+    if (t === 'CODE') return '`' + inner + '`';
+    return inner;
+  }).join('');
+  const lines = (s) => s.split('\n').map((l) => l.replace(/\s+/g, ' ').trim());
+  let buf = [];
+  const flush = () => { if (!buf.length) return; const tmp = document.createElement('div'); buf.forEach((n) => tmp.appendChild(n.cloneNode(true))); out.push(...lines(inline(tmp)).filter(Boolean)); buf = []; };
+  const walk = (n) => {
+    for (const c of [...n.childNodes]) {
+      if (c.nodeType === 3 || (c.nodeType === 1 && !BLOCK.test(c.tagName))) { buf.push(c); continue; }
+      if (c.nodeType !== 1) continue;
+      flush();
+      const t = c.tagName;
+      if (/^H[1-6]$/.test(t)) { const txt = lines(inline(c)).join(' ').trim(); if (txt) out.push(`${heads[t] || '###'} ${txt.replace(/^\*\*(.*)\*\*$/, '$1')}`); }
+      else if (t === 'UL' || t === 'OL') {
+        let i = 0;
+        for (const li of c.children) {
+          if (li.tagName !== 'LI') continue;
+          i++;
+          const box = li.querySelector(':scope > input[type=checkbox]');
+          const pre = t === 'OL' ? `${i}. ` : box ? `- [${box.checked || box.hasAttribute('checked') ? 'x' : ' '}] ` : '- ';
+          out.push(pre + lines(inline(li)).filter(Boolean).join(' '));
+          li.querySelectorAll(':scope > ul, :scope > ol').forEach((sub) => walk({ childNodes: [sub] }));
+        }
+        out.push('');
+      }
+      else if (t === 'HR') out.push('---');
+      else if (t === 'PRE') out.push('```', c.textContent.replace(/\n$/, ''), '```');
+      else if ([...c.children].some((k) => BLOCK.test(k.tagName))) walk(c);
+      else { const l = lines(inline(c)); out.push(...(l.some(Boolean) ? l.filter(Boolean) : [''])); }
+    }
+    flush();
+  };
+  walk(root);
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+// "- " / "1. " / "# " / "--- " at the start of a line become a list, heading or divider
+function rteShortcut(e, area) {
+  if (e.key !== ' ') return;
+  const s = getSelection();
+  if (!s.rangeCount || !s.isCollapsed || s.anchorNode.nodeType !== 3) return;
+  const node = s.anchorNode, before = node.textContent.slice(0, s.anchorOffset);
+  const blk = node.parentElement.closest('p,div,h2,h3,h4,li');
+  if (!blk || (blk !== area && !area.contains(blk)) || blk.tagName === 'LI') return;
+  if (blk.firstChild !== node && !(blk === area && area.firstChild === node)) return;
+  const cmd = { '-': 'ul', '*': 'ul', '1.': 'ol', '#': 'h2', '##': 'h3', '###': 'h4', '---': 'hr' }[before];
+  if (!cmd) return;
+  e.preventDefault();
+  const r = document.createRange(); r.setStart(node, 0); r.setEnd(node, s.anchorOffset);
+  s.removeAllRanges(); s.addRange(r); document.execCommand('delete');
+  rteRun(area, cmd);
+}
+document.addEventListener('mousedown', (e) => {
+  const b = e.target.closest && e.target.closest('[data-rte]');
+  if (!b) return;
+  e.preventDefault(); // keep the text selected
+  const area = b.closest('.rte').querySelector('.rte-area');
+  rteRun(area, b.dataset.rte);
+});
+document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-rte]'); if (b && e.detail === 0) rteRun(b.closest('.rte').querySelector('.rte-area'), b.dataset.rte); });
+document.addEventListener('keydown', (e) => { const a = e.target.closest && e.target.closest('.rte-area'); if (a) rteShortcut(e, a); }, true);
+document.addEventListener('input', (e) => {
+  const a = e.target.closest && e.target.closest('.rte-area');
+  if (!a) return;
+  a.dataset.dirty = '1'; rteEmpty(a);
+  const wrap = a.closest('.rte.add');
+  if (wrap) wrap.classList.toggle('long', a.textContent.length > 300);
+});
+document.addEventListener('selectionchange', () => { const a = document.activeElement; if (a && a.classList && a.classList.contains('rte-area')) rteState(a); });
+// Pasting a doc keeps its headings, lists and bold, but nothing else (no stray styles or scripts)
+document.addEventListener('paste', (e) => {
+  const a = e.target.closest && e.target.closest('.rte-area');
+  if (!a || !e.clipboardData || [...e.clipboardData.files].length) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const html = e.clipboardData.getData('text/html'), text = e.clipboardData.getData('text/plain');
+  const mdText = html ? rteMd(new DOMParser().parseFromString(html, 'text/html').body, true) : text;
+  document.execCommand('insertHTML', false, md(mdText) || esc(text));
+  a.dataset.dirty = '1'; rteEmpty(a);
+}, true);
+
 function renderDetail() {
   const it = byId(openId), dr = $('#drawer');
   if (!it) { closeDetail(); return; }
   const v = it.status === 'vetted', pats = [...new Set(items.map((i) => i.pattern).filter(Boolean))];
-  const gal = (it.media || []).map((m, i) => safeSrc(m.url) ? `<div class="gi">${m.kind === 'video' ? `<video src="${safeSrc(m.url)}" ${safeSrc(m.poster) ? `poster="${safeSrc(m.poster)}"` : ''} controls loop muted playsinline></video>` : `<img src="${safeSrc(m.url)}" alt="">`}<button class="btn" data-rmm="${i}">Remove</button></div>` : '').join('');
+  const gal = (it.media || []).map((m, i) => safeSrc(m.url) ? `<div class="gi">${m.kind === 'video' ? `<video src="${safeSrc(m.url)}" ${safeSrc(m.poster) ? `poster="${safeSrc(m.poster)}"` : ''} controls loop muted playsinline></video>` : `<a class="gi-link" href="${esc(isHttps(it.url) ? it.url : safeSrc(m.url))}" target="_blank" rel="noopener" title="${isHttps(it.url) ? 'Open ' + esc(it.source || 'link') : 'Open full size'}"><img src="${safeSrc(m.url)}" alt=""></a>`}<button class="btn" data-rmm="${i}">Remove</button></div>` : '').join('');
   dr.innerHTML = `<div class="dtop"><span class="meta">${esc(pathOf(it))}</span><div class="dacts">${isHttps(it.url) ? `<a class="btn" href="${esc(it.url)}" target="_blank" rel="noopener">Open ↗</a>` : ''}<button class="btn" data-d="refile">${I('refresh')}Re-file</button><button class="btn danger" data-d="del" aria-label="Delete">${I('trash')}</button><button class="xbtn" data-d="close" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
   <input class="dtitle" id="dTitle" value="${esc(it.title || '')}" placeholder="Untitled" aria-label="Title">
   <div class="mrow"><div class="seg"><button data-ds="vetted" class="${v ? 'on' : ''}">Vetted</button><button data-ds="review" class="${v ? '' : 'on'}">To review</button></div><button class="btn ${it.star ? 'starred' : ''}" data-d="star">${it.star ? '★ Try soon' : '☆ Try soon'}</button><span class="sp"></span>${it.url ? `<button class="btn" data-d="shot">${I('camera')}New screenshot</button>` : ''}<label class="btn">Add media<input type="file" id="dFiles" multiple accept="image/*,video/*" hidden></label></div>
@@ -883,11 +1014,12 @@ dr.addEventListener('click', async (e) => {
   }
   if (d.d === 'edit') {
     editingBody = true;
-    $('#dBody').innerHTML = `<textarea class="field" id="dBodyIn" rows="14" placeholder="Paste a doc, write notes… # headings, - lists and - [ ] checkboxes work">${esc(it.body || '')}</textarea><div class="mrow" style="margin-top:8px"><span class="sp"></span><button class="btn primary" data-d="donebody">Done</button></div>`;
+    $('#dBody').innerHTML = `<div class="rte tall">${rteBar()}${rteArea('dBodyIn', it.body || '', 'Paste a doc, write notes…')}</div><div class="mrow" style="margin-top:8px"><span class="sp"></span><button class="btn primary" data-d="donebody">Done</button></div>`;
+    rteEmpty($('#dBodyIn'));
     $('#dBodyIn').focus();
     return;
   }
-  if (d.d === 'donebody') { const v = $('#dBodyIn').value; editingBody = false; if (v !== (it.body || '')) save(it.id, { body: v }); else renderDetail(); return; }
+  if (d.d === 'donebody') { const a = $('#dBodyIn'), v = a.dataset.dirty ? rteMd(a) : it.body || ''; editingBody = false; if (v !== (it.body || '')) save(it.id, { body: v }); else renderDetail(); return; }
   if (d.ds) return save(it.id, { status: d.ds });
   if (d.dd || d.dp) {
     const key = d.dd ? 'disciplines' : 'platforms', v = d.dd || d.dp, cur = new Set(it[key] || []);
@@ -918,7 +1050,7 @@ dr.addEventListener('change', async (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
-  const typing = /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '');
+  const typing = /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '') || !!(document.activeElement && document.activeElement.isContentEditable);
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (loaded) openAdd(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && $('#scrim').classList.contains('open')) { e.preventDefault(); submitAdd(); return; }
   if (e.key === '/' && !typing) { e.preventDefault(); $('#q').focus(); return; }
@@ -934,7 +1066,7 @@ document.addEventListener('paste', (e) => {
   if (!cd || !loaded) return;
   const files = [...cd.files].filter((f) => /^(image|video)\//.test(f.type)), inModal = $('#scrim').classList.contains('open');
   if (files.length) { e.preventDefault(); if (inModal) addStaged(files); else if (st.view === 'shots') saveShots(files); else openAdd({ files }); return; }
-  if (inModal || (e.target.closest && e.target.closest('input,textarea'))) return;
+  if (inModal || (e.target.closest && e.target.closest('input,textarea,[contenteditable]'))) return;
   const t = (cd.getData('text') || '').trim();
   const links = linksIn(t);
   if (links.length) { e.preventDefault(); quickSave(links); }
@@ -993,7 +1125,7 @@ if (matchMedia('(pointer: fine)').matches && matchMedia('(hover: hover)').matche
     orb.classList.add('live');
     const t = e.target;
     if (!t || !t.closest) return;
-    orb.classList.toggle('hide', !!t.closest('input:not([type=checkbox]):not([type=file]),textarea'));
+    orb.classList.toggle('hide', !!t.closest('input:not([type=checkbox]):not([type=file]),textarea,[contenteditable]'));
   };
   addEventListener('pointermove', move, { passive: true });
   addEventListener('dragover', move, { passive: true });
