@@ -756,3 +756,20 @@ h1 .head-fmenu[hidden] { display: none; }
 h1 .fren-in { font-size: 22px; height: 36px; width: min(360px, 60vw); }
 html.orb-on .fcard-menu, html.orb-on .head-fmenu { cursor: pointer !important; }
 html.orb-on #title.editable { cursor: text !important; }
+
+/* + Add menu: add a resource or a folder */
+.pop [data-addpick] { justify-content: flex-start; align-items: center; gap: 9px; min-width: 240px; color: var(--ink); }
+.pop [data-addpick] svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--mute); }
+.pop .ap-l { flex: 1; }
+.pop .ap-w, .ap-new .ap-w { color: var(--mute); font-size: 12px; }
+.pop .kbd { color: var(--mute); font-size: 11px; }
+.ap-new { padding: 6px; display: grid; gap: 6px; min-width: 240px; }
+.ap-new .ap-w { margin: 0 2px; }
+
+/* Library tabs fold like folders; chevron sits on the right, before the count */
+.tabrow { position: relative; }
+.tabrow .nav { padding-right: 56px; }
+.tabrow .nav .ct { position: absolute; right: 8px; }
+.twist.tab-twist { left: auto; right: 30px; opacity: 0; transition: opacity .15s; }
+.tabrow:hover .tab-twist, .tab-twist:focus-visible, .tab-twist:not(.open) { opacity: 1; }
+@media (hover: none) { .twist.tab-twist { opacity: 1; } }

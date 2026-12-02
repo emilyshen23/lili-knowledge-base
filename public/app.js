@@ -8,7 +8,7 @@ const P = {
   bulb: 'M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0012 3z', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
   folder: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z', stack: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', chat: 'M4 5h16v11H8l-4 4z',
   pulse: 'M3 12h4l2-6 4 12 2-6h6', pages: 'M5 3h10l4 4v14H5zM15 3v4h4', check: 'M5 12l5 5 9-10', refresh: 'M20 11a8 8 0 10-2.3 5.7M20 4v7h-7',
-  hr: 'M4 12h16', x: 'M6 6l12 12M18 6L6 18', todo: 'M5 5h14v14H5zM8.5 12l2.5 2.5 5-5', expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', collapse: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z', box: 'M5 5h14v14H5z', chev: 'M9 6l6 6-6 6', home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', shots: 'M4 5h16v14H4zM8 15l3-3 2 2 3-3 4 4M9 9.5h.01',
+  hr: 'M4 12h16', fold: 'M7 4l5 5 5-5M7 20l5-5 5 5', unfold: 'M7 9l5-5 5 5M7 15l5 5 5-5', x: 'M6 6l12 12M18 6L6 18', todo: 'M5 5h14v14H5zM8.5 12l2.5 2.5 5-5', expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', collapse: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z', box: 'M5 5h14v14H5z', chev: 'M9 6l6 6-6 6', home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', shots: 'M4 5h16v14H4zM8 15l3-3 2 2 3-3 4 4M9 9.5h.01',
 };
 const I = (n, cls = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${cls}"><path d="${P[n]}"/></svg>`;
 const TYPES = { reference: 'References', resource: 'Resources', person: 'People', idea: 'Ideas', workflow: 'Notes' };
@@ -229,6 +229,16 @@ function tree(p, d, tab = '') {
     return row + (open ? tree(f.id, d + 1) : '') + (open ? add : '');
   }).join('');
 }
+// Everything that can fold: library tabs with folders, and folders with subfolders
+const foldKeys = () => [...Object.keys(TYPES).filter((t) => kids('').some((f) => f.tab === t)).map((t) => 'tab:' + t), ...folders.filter((f) => kids(f.id).length).map((f) => f.id)];
+const everythingCollapsed = () => { const k = foldKeys(); return k.length > 0 && k.every((x) => collapsed.has(x)); };
+function toggleCollapseAll() {
+  const shut = !everythingCollapsed();
+  for (const k of foldKeys()) shut ? collapsed.add(k) : collapsed.delete(k);
+  try { localStorage.setItem('folders-collapsed', JSON.stringify([...collapsed])); } catch {}
+  renderSide();
+  toast(shut ? 'Collapsed everything' : 'Expanded everything');
+}
 function renderSide() {
   const a = document.activeElement;
   if (a && (a.id === 'newF' || a.id === 'renF')) return;
@@ -241,10 +251,14 @@ function renderSide() {
   h += `<div class="dropzone" data-drop="__todo">${navBtn('data-todo="1"', 'todo', 'To Do', items.filter((i) => i.todo).length, st.todo && !st.folder && !st.pat, 'todoI')}</div>`;
   h += `<div class="dropzone" data-drop="__star">${navBtn('data-star="1"', 'star', 'Review / Try out', starred, st.star && !st.folder && !st.pat, 'starI')}</div>`;
   h += navBtn('data-goto="all"', 'grid', 'All items', items.length, plainView() && st.view === 'all' && st.status === 'any');
-  h += `<div class="grp">Library</div>`;
+  const allShut = everythingCollapsed();
+  h += `<div class="grp">Library<button data-act="collapseall" aria-label="${allShut ? 'Expand' : 'Collapse'} all" title="${allShut ? 'Expand' : 'Collapse'} all  [">${I(allShut ? 'unfold' : 'fold')}</button></div>`;
   for (const t in TYPES) {
-    h += navBtn(`data-view="${t}"`, TICON[t], TYPES[t], c(t), plainView() && st.view === t);
-    h += tree('', 1, t);
+    // Library tabs fold open and shut like folders (chevron on the right)
+    const tk = 'tab:' + t, hasF = kids('').some((f) => f.tab === t), open = !collapsed.has(tk) || newFolderParent === tk;
+    const tw = hasF ? `<button class="twist tab-twist ${open ? 'open' : ''}" data-twist="${tk}" aria-expanded="${open}" aria-label="${open ? 'Collapse' : 'Expand'} ${esc(TYPES[t])}" title="${open ? 'Collapse' : 'Expand'}">${I('chev')}</button>` : '';
+    h += `<div class="tabrow">${navBtn(`data-view="${t}"`, TICON[t], TYPES[t], c(t), plainView() && st.view === t)}${tw}</div>`;
+    if (open) h += tree('', 1, t);
     if (newFolderParent === 'tab:' + t) h += `<div class="fold" style="--d:1"><input class="finput" id="newF" placeholder="Folder name" aria-label="New folder name"></div>`;
   }
   h += `<div class="grp">Folders<button data-act="newfolder" aria-label="New folder" title="New folder">${I('plus')}</button></div>`;
@@ -446,8 +460,8 @@ function openHomeMenu(anchor) {
 function folderStrip() {
   if (st.q || st.star || st.todo || st.pat) return '';
   const subs = st.folder ? kids(st.folder) : TYPES[st.view] ? kids('').filter((f) => f.tab === st.view) : null;
-  if (!subs) return '';
-  return `<div class="fstrip"><div class="fcards">${subs.map(folderCard).join('')}${newFolderCard()}</div></div>`;
+  if (!subs || !subs.length) return '';
+  return `<div class="fstrip"><div class="fcards">${subs.map(folderCard).join('')}</div></div>`;
 }
 function topTags(list, n) {
   const c = {};
@@ -1626,6 +1640,7 @@ sideEl.addEventListener('click', async (e) => {
     try { localStorage.setItem('folders-collapsed', JSON.stringify([...collapsed])); } catch {}
     return renderSide();
   }
+  if (d.act === 'collapseall') return toggleCollapseAll();
   if (d.act === 'newfolder') { newFolderParent = ''; editFolder = null; return renderSide(); }
   if (d.fmenu) {
     e.stopPropagation();
@@ -1929,7 +1944,45 @@ const syncSearch = () => { const has = !!$('#q').value; $('#qClear').hidden = !h
 $('#q').addEventListener('input', syncSearch);
 $('#qClear').onclick = () => { $('#q').value = ''; st.q = ''; syncSearch(); renderHead(); renderFacets(); renderGrid(); $('#q').focus(); };
 $('#q').addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; e.stopPropagation(); if ($('#q').value) $('#qClear').click(); else $('#q').blur(); });
-$('#addBtn').onclick = () => openAdd();
+/* + Add: add a resource, or make a folder right where you are */
+function newFolderHome() {
+  const f = st.folder && fById(st.folder);
+  if (f) return { parent: f.id, tab: '', label: `inside ${f.name}` };
+  if (TYPES[st.view]) return { parent: '', tab: st.view, label: `in ${TYPES[st.view]}` };
+  return { parent: '', tab: '', label: st.view === 'home' ? 'on Home' : 'in Folders' };
+}
+$('#addBtn').onclick = (e) => {
+  e.stopPropagation();
+  if (!canEdit()) return openAdd();
+  if ($('#pop').classList.contains('open') && popCtx.from === 'add') return closePop();
+  popCtx = { from: 'add' };
+  const where = newFolderHome();
+  openPop(`<button data-addpick="item">${I('plus')}<span class="ap-l">Add a resource</span><span class="kbd">⌘K</span></button><button data-addpick="folder">${I('folder')}<span class="ap-l">New folder</span><span class="ap-w">${esc(where.label)}</span></button>`, e.currentTarget);
+  const p = $('#pop'), r = e.currentTarget.getBoundingClientRect();
+  p.style.left = Math.max(8, r.right - p.offsetWidth) + 'px';
+};
+$('#pop').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-addpick]');
+  if (!b) return;
+  e.stopPropagation();
+  if (b.dataset.addpick === 'item') { closePop(); return openAdd(); }
+  const where = newFolderHome();
+  $('#pop').innerHTML = `<div class="ap-new"><input class="field" id="apName" placeholder="Folder name" aria-label="New folder name" maxlength="60"><p class="ap-w">Goes ${esc(where.label)}. Press Enter</p></div>`;
+  const inp = $('#apName');
+  inp.focus();
+  inp.addEventListener('keydown', async (ev) => {
+    ev.stopPropagation();
+    if (ev.key === 'Escape') return closePop();
+    if (ev.key !== 'Enter') return;
+    const name = inp.value.trim();
+    if (!name) return;
+    closePop();
+    const f = await addFolder(name, where.parent, where.tab);
+    if (!f) return;
+    if (st.view === 'home' && Array.isArray(homePins)) setPins([...homePins, 'f:' + f.id]);
+    toast(`Made ${f.name}`);
+  });
+}, true);
 $('#fab').onclick = () => openAdd();
 // On a phone the whole photo box opens the camera roll / camera
 $('#drop').addEventListener('click', (e) => { if (!e.target.closest('label, input')) $('#aFiles').click(); });
@@ -2013,6 +2066,7 @@ document.addEventListener('keydown', (e) => {
   const modal = $('#scrim').classList.contains('open') || !$('#keys').hidden;
   if (!typing && !modal && !e.metaKey && !e.ctrlKey && !e.altKey && loaded) {
     if (e.key === '?') { e.preventDefault(); return openKeys(); }
+    if (e.key === '[') { e.preventDefault(); return toggleCollapseAll(); }
     if ((e.key === 'n' || e.key === 'N') && canEdit()) { e.preventDefault(); return openAdd(); }
     if (openId && (e.key === 'j' || e.key === 'ArrowDown')) { e.preventDefault(); return stepDetail(1); }
     if (openId && (e.key === 'k' || e.key === 'ArrowUp')) { e.preventDefault(); return stepDetail(-1); }
