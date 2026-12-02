@@ -237,10 +237,10 @@ function renderSide() {
   let h = `<div class="brand"><div class="logo">E</div>library</div>`;
   h += `<button class="nav" data-act="add">${I('plus')}<span class="nm">Quick add</span><span class="kbd">⌘K</span></button>`;
   h += navBtn('data-goto="home"', 'home', 'Home', null, plainView() && st.view === 'home');
-  h += navBtn('data-goto="all"', 'grid', 'All items', items.length, plainView() && st.view === 'all' && st.status === 'any');
   // These three are drop targets too: drag cards onto them to star or mark them
   h += `<div class="dropzone" data-drop="__todo">${navBtn('data-todo="1"', 'todo', 'To Do', items.filter((i) => i.todo).length, st.todo && !st.folder && !st.pat, 'todoI')}</div>`;
   h += `<div class="dropzone" data-drop="__star">${navBtn('data-star="1"', 'star', 'Review / Try out', starred, st.star && !st.folder && !st.pat, 'starI')}</div>`;
+  h += navBtn('data-goto="all"', 'grid', 'All items', items.length, plainView() && st.view === 'all' && st.status === 'any');
   h += `<div class="grp">Library</div>`;
   for (const t in TYPES) {
     h += navBtn(`data-view="${t}"`, TICON[t], TYPES[t], c(t), plainView() && st.view === t);
@@ -281,6 +281,9 @@ function renderHead() {
     document.querySelectorAll('#stSeg button').forEach((b) => b.classList.toggle('on', b.dataset.s === st.status));
     return;
   }
+  $('#titleMenu').hidden = !(f && canEdit());
+  $('#title').classList.toggle('editable', !!(f && canEdit()));
+  $('#title').title = f && canEdit() ? 'Click to rename' : '';
   $('#title').textContent = f ? f.name : st.pat ? st.pat : st.todo ? 'To Do' : st.star ? 'Review / Try out' : st.view === 'all' ? (st.status === 'review' ? 'To review' : st.status === 'vetted' ? 'Vetted' : 'All items') : TYPES[st.view];
   $('#sub').textContent = f ? fchain(f.id).map((x) => x.name).join(' / ') : st.pat ? 'Collection, sorted by Claude' : st.todo ? 'Things to do' : st.star ? 'Things to review or try out' : st.view !== 'all' ? TSUB[st.view] : st.status === 'review' ? 'Saved for later, not looked through yet' : st.status === 'vetted' ? 'Looked through and worth referencing' : 'Everything in your library';
   $('#count').textContent = loaded ? visible().length : '';
@@ -362,7 +365,8 @@ function folderCard(f) {
     const subs = kids(f.id).map((k) => { const n = items.filter((i) => inAny(i, desc(k.id))).length; return `<button data-open-folder="${esc(k.id)}">${esc(k.name)}<span>${n}</span></button>`; }).join('');
     const hasPics = inside.some(thumbOf);
     const list = hasPics ? '' : inside.length ? `<ul class="flist">${inside.slice(0, 3).map((i) => `<li>${esc(i.title || 'Untitled')}</li>`).join('')}</ul>` : '<p class="hint">None</p>';
-    return `<article class="fcard" data-open-folder="${esc(f.id)}" tabindex="0">${folderArt(inside)}<div class="fbody"><div class="frow"><h3>${esc(f.name)}</h3><span class="ct">${inside.length}</span></div>${list}${subs ? `<div class="fsubs">${subs}</div>` : ''}</div></article>`;
+    const menu = canEdit() ? `<button type="button" class="fcard-menu" data-cardmenu="${esc(f.id)}" title="Rename, move or delete" aria-label="Options for ${esc(f.name)}">···</button>` : '';
+    return `<article class="fcard" data-open-folder="${esc(f.id)}" tabindex="0">${folderArt(inside)}<div class="fbody"><div class="frow"><h3>${esc(f.name)}</h3><span class="ct">${inside.length}</span></div>${list}${subs ? `<div class="fsubs">${subs}</div>` : ''}</div>${menu}</article>`;
   }
 }
 // "+ New folder" card: same shape as a folder; click to name it
@@ -764,6 +768,26 @@ function openPop(html, anchor) {
   p.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
   const top = r.bottom + 6;
   p.style.top = (top + p.offsetHeight > innerHeight - 8 ? Math.max(8, r.top - p.offsetHeight - 6) : top) + 'px';
+}
+// The ··· menu for a folder. popCtx says where it was opened, so Rename edits the name in place there
+let popCtx = { from: 'side' };
+function folderPop(f) {
+  const id = esc(f.id), sib = kids(f.parent || ''), at = sib.findIndex((x) => x.id === f.id), pinned = currentPins().includes('f:' + f.id);
+  return `<button data-fp="rename" data-id="${id}">Rename</button><button data-fp="sub" data-id="${id}">New subfolder</button><button data-fp="pin" data-id="${id}">${pinned ? 'Remove from Home' : 'Pin to Home'}</button>${at > 0 ? `<button data-fp="up" data-id="${id}">Move up</button>` : ''}${at > -1 && at < sib.length - 1 ? `<button data-fp="down" data-id="${id}">Move down</button>` : ''}${f.parent ? `<button data-fp="top" data-id="${id}">Move to top level</button>` : ''}<button data-fp="del" data-id="${id}" class="danger">Delete folder</button>`;
+}
+// Rename a folder right where its name is shown: a card's title or the page title
+function renameInPlace(id, el) {
+  const f = fById(id);
+  if (!f || !el) return;
+  const inp = document.createElement('input');
+  inp.className = 'field fren-in'; inp.value = f.name; inp.setAttribute('aria-label', 'Folder name'); inp.maxLength = 60;
+  el.replaceWith(inp);
+  inp.focus(); inp.select();
+  let done = false;
+  const finish = (ok) => { if (done) return; done = true; const name = inp.value.trim(); inp.replaceWith(el); if (ok && name && name !== f.name) { renameFolder(id, name); toast('Renamed'); } else renderAll(); };
+  inp.addEventListener('keydown', (ev) => { ev.stopPropagation(); if (ev.key === 'Enter') { ev.preventDefault(); finish(true); } if (ev.key === 'Escape') { ev.preventDefault(); finish(false); } });
+  inp.addEventListener('blur', () => finish(true));
+  inp.addEventListener('click', (ev) => ev.stopPropagation());
 }
 const closePop = () => { $('#pop').classList.remove('open'); $('#pop').innerHTML = ''; };
 
@@ -1606,8 +1630,8 @@ sideEl.addEventListener('click', async (e) => {
   if (d.fmenu) {
     e.stopPropagation();
     const f = fById(d.fmenu);
-    const sib = kids(f ? f.parent : ''), at = sib.findIndex((x) => x.id === d.fmenu);
-    return openPop(`<button data-fp="rename" data-id="${esc(d.fmenu)}">Rename</button>${at > 0 ? `<button data-fp="up" data-id="${esc(d.fmenu)}">Move up</button>` : ''}${at > -1 && at < sib.length - 1 ? `<button data-fp="down" data-id="${esc(d.fmenu)}">Move down</button>` : ''}<button data-fp="sub" data-id="${esc(d.fmenu)}">New subfolder</button>${f && f.parent ? `<button data-fp="top" data-id="${esc(d.fmenu)}">Move to top level</button>` : ''}<button data-fp="del" data-id="${esc(d.fmenu)}" class="danger">Delete folder</button>`, b);
+    popCtx = { from: 'side' };
+    return f && openPop(folderPop(f), b);
   }
   if (d.goto === 'home') go({ view: 'home', status: 'any' });
   else if (d.goto === 'shots') go({ view: 'shots' });
@@ -1715,7 +1739,13 @@ $('#pop').addEventListener('click', async (e) => {
   if (!b) return;
   e.stopPropagation();
   const id = b.dataset.id, fp = b.dataset.fp;
-  if (fp === 'rename') { closePop(); editFolder = id; newFolderParent = null; renderSide(); }
+  if (fp === 'rename') {
+    closePop();
+    if (popCtx.from === 'card') { const c = grid.querySelector(`.fcard[data-open-folder="${CSS.escape(id)}"] h3`); if (c) return renameInPlace(id, c); }
+    if (popCtx.from === 'head') return renameInPlace(id, $('#title'));
+    editFolder = id; newFolderParent = null; sideEl.classList.add('open'); renderSide();
+  }
+  else if (fp === 'pin') { closePop(); const k = 'f:' + id, cur = currentPins(); setPins(cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]); toast(cur.includes(k) ? 'Removed from Home' : 'Pinned to Home'); }
   else if (fp === 'sub') { closePop(); collapsed.delete(id); newFolderParent = id; editFolder = null; renderSide(); }
   else if (fp === 'up' || fp === 'down') {
     closePop();
@@ -1761,6 +1791,9 @@ function toggleSel(id) {
   renderBulk();
 }
 grid.addEventListener('click', async (e) => {
+  if (e.target.closest('.fren-in')) return;
+  const cm = e.target.closest('[data-cardmenu]');
+  if (cm) { e.stopPropagation(); const f = fById(cm.dataset.cardmenu); popCtx = { from: 'card' }; return f && openPop(folderPop(f), cm); }
   const un = e.target.closest('[data-unpin]');
   if (un) { e.stopPropagation(); const k = un.dataset.unpin; return setPins(currentPins().filter((x) => x !== k)); }
   const ah = e.target.closest('[data-addhome]');
@@ -2095,3 +2128,6 @@ if (matchMedia('(pointer: fine)').matches && matchMedia('(hover: hover)').matche
   };
   requestAnimationFrame(loop);
 }
+
+$('#titleMenu').addEventListener('click', (e) => { e.stopPropagation(); const f = st.folder && fById(st.folder); if (!f) return; popCtx = { from: 'head' }; openPop(folderPop(f), e.currentTarget); });
+$('#title').addEventListener('click', () => { if (st.folder && canEdit() && fById(st.folder)) renameInPlace(st.folder, $('#title')); });

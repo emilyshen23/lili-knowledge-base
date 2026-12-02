@@ -740,3 +740,19 @@ body.readonly .act-word, body.readonly .move-btn, body.readonly [data-b="move"] 
 .fpin-x:hover { background: #3a1a1a; color: var(--bad); border-color: #5a2626; }
 @media (hover: none) { .fpin-x { opacity: 1; } }
 html.orb-on .fpin-x { cursor: pointer !important; }
+
+/* Folder ··· on cards and the folder page title; rename in place */
+.fcard[data-open-folder] { position: relative; }
+.fcard-menu { position: absolute; top: 2px; right: 0; z-index: 3; width: 26px; height: 26px; border-radius: 50%; background: #222; border: 1px solid var(--line2); color: var(--mute); letter-spacing: 1px; font-size: 12px; line-height: 1; opacity: 0; transition: opacity .15s, background-color .15s, color .15s; }
+.fcard.pinned .fcard-menu { right: 32px; }
+.fcard:hover .fcard-menu, .fcard-menu:focus-visible, .fcard:focus-within .fcard-menu { opacity: 1; }
+.fcard-menu:hover { background: #2e2e2e; color: var(--ink); }
+@media (hover: none) { .fcard-menu { opacity: 1; } }
+h1 .head-fmenu { position: static; display: inline-grid; place-items: center; vertical-align: middle; margin-left: 6px; opacity: 1; font-size: 13px; }
+h1 .head-fmenu[hidden] { display: none; }
+#title.editable { cursor: text; border-radius: 6px; transition: background-color .15s; }
+#title.editable:hover { background: #222; }
+.fren-in { font-size: 14px; font-weight: 600; height: 30px; }
+h1 .fren-in { font-size: 22px; height: 36px; width: min(360px, 60vw); }
+html.orb-on .fcard-menu, html.orb-on .head-fmenu { cursor: pointer !important; }
+html.orb-on #title.editable { cursor: text !important; }
