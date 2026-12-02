@@ -564,3 +564,31 @@ body.readonly .grp [data-act="newfolder"], body.readonly .fcard .hint { display:
 .dmeta-body { display: grid; gap: 14px; padding: 4px 14px 16px; animation: rise-in .22s cubic-bezier(.23, 1, .32, 1); }
 html.orb-on .dmeta > summary { cursor: none !important; }
 @media (prefers-reduced-motion: reduce) { .dmeta-body { animation: none; } .dmeta-chev { transition: none; } }
+
+/* Owner / guest screen */
+.gate { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 16px; background: rgba(6, 6, 6, .72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); animation: fade-in .2s ease-out; }
+.gate[hidden] { display: none; }
+.gate.closing { animation: fade-out .15s ease-in forwards; }
+.gate-card { width: min(380px, 100%); display: grid; gap: 12px; padding: 28px 24px 22px; border-radius: 18px; background: #151515; border: 1px solid var(--line2); box-shadow: 0 30px 80px rgba(0, 0, 0, .6); text-align: center; animation: pop-in .24s cubic-bezier(.23, 1, .32, 1); }
+.gate-logo { justify-self: center; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; background: var(--ink); color: var(--bg); font-weight: 700; font-size: 18px; }
+.gate-card h2 { margin: 4px 0 0; font-size: 20px; font-weight: 650; letter-spacing: -.015em; }
+.gate-sub { margin: 0 0 6px; color: var(--mute); font-size: 13.5px; }
+.gate-form { display: grid; gap: 8px; text-align: left; }
+.gate-lbl { font-size: 13px; font-weight: 600; color: var(--ink); }
+.gate-row { display: flex; gap: 8px; }
+.gate-row .field { flex: 1; min-width: 0; font-size: 14px; }
+.gate-err { margin: 0; min-height: 18px; font-size: 12.5px; color: var(--bad); }
+.gate-or { display: flex; align-items: center; gap: 10px; color: var(--faint); font: 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+.gate-or::before, .gate-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.gate-guest { justify-self: center; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); color: var(--mute); font-size: 13px; }
+.gate-guest:hover { color: var(--ink); border-color: var(--line2); background: #1b1b1b; }
+.gate-note { margin: 0; color: var(--faint); font-size: 12px; line-height: 1.5; }
+html.orb-on .gate .field { cursor: text !important; }
+@media (prefers-reduced-motion: reduce) { .gate, .gate-card { animation: none; } }
+
+/* Sidebar footer: who you are */
+.who { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 18px 8px 4px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--faint); }
+.who button { color: var(--mute); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
+.who button:hover { color: var(--ink); }
+button.vo-badge { cursor: pointer; }
+button.vo-badge:hover { color: var(--ink); border-color: var(--mute); }

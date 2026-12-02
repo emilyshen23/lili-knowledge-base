@@ -75,6 +75,22 @@
     </dl>
   </div>
 </div>
+<div class="gate" id="gate" hidden>
+  <div class="gate-card" role="dialog" aria-modal="true" aria-labelledby="gateH">
+    <div class="gate-logo">E</div>
+    <h2 id="gateH">Emily’s Library</h2>
+    <p class="gate-sub">Design references, portfolios, tools and notes.</p>
+    <form class="gate-form" id="gateForm" autocomplete="on">
+      <label class="gate-lbl" for="gatePw">I’m the owner</label>
+      <input type="text" name="username" value="owner" autocomplete="username" hidden>
+      <div class="gate-row"><input class="field" id="gatePw" type="password" autocomplete="current-password" placeholder="Password" aria-describedby="gateErr"><button class="btn primary" type="submit" id="gateGo">Unlock</button></div>
+      <p class="gate-err" id="gateErr" role="alert"></p>
+    </form>
+    <div class="gate-or"><span>or</span></div>
+    <button type="button" class="gate-guest" id="gateGuest">I’m a guest</button>
+    <p class="gate-note">Guests have view-only access: browse, search and open links, but can’t add, edit or delete anything.</p>
+  </div>
+</div>
 <aside class="drawer" id="drawer" aria-label="Item details"></aside>
 <div class="pop" id="pop"></div>
 <div class="bulk" id="bulk" role="toolbar" aria-label="Selected items">

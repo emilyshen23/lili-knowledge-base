@@ -15,12 +15,13 @@ A personal design library: references, portfolios, tools and notes. Anyone with 
 5. **Redeploy** (Deployments → ⋯ → Redeploy) so the new variables load.
 6. Open the site. Your starter library loads on the first visit, and previews fill in while the page is open.
 
-## Owner editing (view only for everyone else)
+## Owner and guests
 
-Set an `EDIT_KEY` environment variable in Vercel (any long random string) and redeploy. Then open the site once as
-`https://<your-site>/?key=<EDIT_KEY>`: your browser remembers the key and you can edit as usual. Everyone else sees a
-"View only" badge and can browse, search and open links, but the server rejects any change without the key. Opening
-`/?key=` (empty) forgets the key on that browser. With no `EDIT_KEY` set (e.g. `npm run local`), everything is editable.
+Set an `EDIT_KEY` environment variable in Vercel (it's the owner password) and redeploy. Visitors then see a small
+screen: **I'm the owner** asks for the password once per device (the browser remembers it), and **I'm a guest** gives
+view-only access: browse, search and open links, nothing else. The server rejects any change without the password, and
+wrong guesses are slowed down. "Log out" / "Owner log in" sit at the bottom of the sidebar. With no `EDIT_KEY` set
+(e.g. `npm run local`), there's no screen and everything is editable.
 
 ## Using it
 

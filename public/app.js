@@ -79,6 +79,39 @@ const EDIT_KEY_STORE = 'library.editKey';
 })();
 const editKey = () => { try { return localStorage.getItem(EDIT_KEY_STORE) || ''; } catch { return ''; } };
 const canEdit = () => cfg.canEdit !== false;
+/* Owner / guest screen. The owner types the password once per device and the browser
+   remembers it (it's the edit key the server checks). Guests get view only. */
+const ROLE_STORE = 'library.role';
+const role = () => { try { return localStorage.getItem(ROLE_STORE) || ''; } catch { return ''; } };
+const setRole = (r) => { try { if (r) localStorage.setItem(ROLE_STORE, r); else localStorage.removeItem(ROLE_STORE); } catch {} };
+function applyAccess() {
+  document.body.classList.toggle('readonly', !canEdit());
+  const badge = $('#voBadge');
+  if (!canEdit() && !badge) $('#title').insertAdjacentHTML('afterend', '<button type="button" class="vo-badge" id="voBadge" data-switch title="You can browse and open links. Owner? Click to log in.">View only</button>');
+  if (canEdit() && badge) badge.remove();
+  renderAll();
+}
+function showGate(msg = '') {
+  $('#gate').hidden = false;
+  $('#gateErr').textContent = msg;
+  $('#gatePw').value = '';
+  setTimeout(() => $('#gatePw').focus(), 50);
+}
+const hideGate = () => fadeOut($('#gate'), () => { $('#gate').hidden = true; });
+async function ownerLogin(pw) {
+  if (!pw) { $('#gateErr').textContent = 'Type the password'; return; }
+  $('#gateGo').disabled = true; $('#gateGo').textContent = 'Checking…';
+  try { localStorage.setItem(EDIT_KEY_STORE, pw); } catch {}
+  let s = null;
+  try { s = await api('/api/session'); } catch {}
+  $('#gateGo').disabled = false; $('#gateGo').textContent = 'Unlock';
+  if (s && s.canEdit) { cfg = s; setRole('owner'); hideGate(); applyAccess(); queueBackgroundWork(); toast('Welcome back. This device will remember you'); return; }
+  try { localStorage.removeItem(EDIT_KEY_STORE); } catch {}
+  $('#gateErr').textContent = 'That password isn’t right';
+  $('#gatePw').select();
+}
+function guestMode() { try { localStorage.removeItem(EDIT_KEY_STORE); } catch {} setRole('guest'); cfg = { ...cfg, canEdit: false }; hideGate(); applyAccess(); }
+function logOut() { try { localStorage.removeItem(EDIT_KEY_STORE); } catch {} setRole(''); cfg = { ...cfg, canEdit: false }; applyAccess(); showGate(); }
 const viewOnly = () => { toast('This library is view only'); };
 async function api(path, opt = {}) {
   const init = { method: opt.method || 'GET', credentials: 'same-origin', headers: {} };
@@ -219,6 +252,9 @@ function renderSide() {
   const pl = Object.entries(pats).sort((x, y) => y[1] - x[1]);
   if (pl.length) h += `<div class="grp">Collections</div>` + pl.slice(0, 30).map(([p, n]) => navBtn(`data-pat="${esc(p)}"`, 'stack', p, n, st.pat === p)).join('');
   h += `<div class="grp">Wiki</div>` + [['chat', 'Ask'], ['pulse', 'Health'], ['pages', 'All pages']].map(([i, n]) => `<button class="nav" disabled>${I(i)}<span class="nm">${n}</span><span class="soon">Soon</span></button>`).join('');
+  if (cfg.locked) h += canEdit()
+    ? `<div class="who"><span>Owner</span><button type="button" data-logout>Log out</button></div>`
+    : `<div class="who"><span>Guest · view only</span><button type="button" data-switch>Owner log in</button></div>`;
   $('#side').innerHTML = h;
   const inp = $('#newF') || $('#renF');
   if (inp) { inp.focus(); if (inp.id === 'renF') inp.select(); }
@@ -1479,6 +1515,12 @@ $('#scrim').addEventListener('click', (e) => {
   if (r) { const s = staged.splice(+r.dataset.rm, 1)[0]; if (s) URL.revokeObjectURL(s.url); renderThumbs(); }
 });
 $('#aSave').onclick = submitAdd;
+$('#gateForm').addEventListener('submit', (e) => { e.preventDefault(); ownerLogin($('#gatePw').value); });
+$('#gateGuest').onclick = guestMode;
+document.addEventListener('click', (e) => {
+  if (e.target.closest && e.target.closest('[data-switch]')) showGate();
+  if (e.target.closest && e.target.closest('[data-logout]')) logOut();
+});
 $('#aConfirm').addEventListener('click', (e) => {
   const b = e.target.closest('[data-conf]');
   if (!b && e.target.id !== 'aConfirm') return;
@@ -1574,6 +1616,7 @@ document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { if (!canEdit()) return; e.preventDefault(); if (loaded) openAdd(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && $('#scrim').classList.contains('open')) { e.preventDefault(); submitAdd(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && editingBody && $('#dBodyIn')) { e.preventDefault(); $('#drawer [data-d="donebody"]').click(); return; }
+  if (!$('#gate').hidden) return;
   if (e.key === '/' && !typing) { e.preventDefault(); $('#q').focus(); return; }
   const modal = $('#scrim').classList.contains('open') || !$('#keys').hidden;
   if (!typing && !modal && !e.metaKey && !e.ctrlKey && !e.altKey && loaded) {
@@ -1646,7 +1689,12 @@ async function boot() {
   try { s = await api('/api/session'); } catch { $('#grid').innerHTML = '<div class="empty"><b>Can’t reach the server</b>Check your connection and refresh.</div>'; return; }
   cfg = s;
   document.body.classList.toggle('readonly', !canEdit());
-  if (!canEdit() && !$('#voBadge')) $('#title').insertAdjacentHTML('afterend', '<span class="vo-badge" id="voBadge" title="You can browse and open links. Only the owner can make changes.">View only</span>');
+  if (s.locked && !s.canEdit) {
+    // A saved password that no longer works (e.g. it was changed) asks again
+    if (editKey()) { try { localStorage.removeItem(EDIT_KEY_STORE); } catch {} setRole(''); }
+    if (role() !== 'guest') showGate(role() === 'owner' ? 'Please enter the password again' : '');
+  }
+  if (!canEdit() && !$('#voBadge')) $('#title').insertAdjacentHTML('afterend', '<button type="button" class="vo-badge" id="voBadge" data-switch title="You can browse and open links. Owner? Click to log in.">View only</button>');
   try { await refresh(); }
   catch (e) { $('#grid').innerHTML = `<div class="empty"><b>Your library couldn’t load</b>${esc(e.message || '')}</div>`; }
 }
