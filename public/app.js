@@ -236,7 +236,6 @@ function renderSide() {
   let h = `<div class="brand"><div class="logo">E</div>library</div>`;
   h += `<button class="nav" data-act="add">${I('plus')}<span class="nm">Quick add</span><span class="kbd">⌘K</span></button>`;
   h += navBtn('data-goto="home"', 'home', 'Home', null, plainView() && st.view === 'home');
-  h += navBtn('data-goto="shots"', 'shots', 'Screenshots', items.filter((i) => i.shot).length, plainView() && st.view === 'shots');
   h += navBtn('data-goto="all"', 'grid', 'All items', items.length, plainView() && st.view === 'all' && st.status === 'any');
   // These three are drop targets too: drag cards onto them to star or mark them
   h += `<div class="dropzone" data-drop="__todo">${navBtn('data-todo="1"', 'todo', 'To Do', items.filter((i) => i.todo).length, st.todo && !st.folder && !st.pat, 'todoI')}</div>`;
@@ -355,7 +354,6 @@ function folderArt(list) {
 }
 const newestFirst = (a, b) => (b.star ? 1 : 0) - (a.star ? 1 : 0) || (b.createdAt || 0) - (a.createdAt || 0);
 function renderHome() {
-  const shots = items.filter((i) => i.shot).sort(newestFirst);
   const cardFor = (f) => {
     const ds = desc(f.id), inside = items.filter((i) => inAny(i, ds)).sort(newestFirst);
     const subs = kids(f.id).map((k) => { const n = items.filter((i) => inAny(i, desc(k.id))).length; return `<button data-open-folder="${esc(k.id)}">${esc(k.name)}<span>${n}</span></button>`; }).join('');
@@ -363,8 +361,7 @@ function renderHome() {
     const list = hasPics ? '' : inside.length ? `<ul class="flist">${inside.slice(0, 3).map((i) => `<li>${esc(i.title || 'Untitled')}</li>`).join('')}</ul>` : '<p class="hint">None</p>';
     return `<article class="fcard" data-open-folder="${esc(f.id)}" tabindex="0">${folderArt(inside)}<div class="fbody"><div class="frow"><h3>${esc(f.name)}</h3><span class="ct">${inside.length}</span></div>${list}${subs ? `<div class="fsubs">${subs}</div>` : ''}</div></article>`;
   };
-  const shotCard = `<article class="fcard" data-open-shots="1" tabindex="0">${folderArt(shots)}<div class="fbody"><div class="frow"><h3>Screenshots</h3><span class="ct">${shots.length}</span></div>${shots.length ? '' : '<p class="hint">Paste or drop screenshots here to start your visual library.</p>'}${shots.length ? `<div class="fsubs">${topTags(shots, 6).map((t) => `<button data-open-shots="1" data-shot-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}</div></article>`;
-  return `<div class="fcards">${shotCard}${kids('').map(cardFor).join('')}</div>`;
+  return `<div class="fcards">${kids('').map(cardFor).join('')}</div>`;
 }
 function topTags(list, n) {
   const c = {};
@@ -571,6 +568,23 @@ function removeFromFolder(id, fid) {
   const f = fById(fid);
   toast(`Removed from ${f ? f.name : 'folder'}`);
 }
+// Dropped or pasted images save straight away as "Untitled" items, wherever you are: the folder
+// you're in (or dropped on), the type tab you're on, and To Do / Review if that's the tab.
+async function saveDropped(files, target = {}) {
+  if (!canEdit()) return viewOnly();
+  const media = files.filter((f) => /^(image|video)\//.test(f.type));
+  if (!media.length) return toast('Only images and videos can be dropped in');
+  const folder = target.folder !== undefined ? target.folder : st.folder || '';
+  const type = TYPES[st.view] ? st.view : 'reference';
+  toast(media.length > 1 ? `Saving ${media.length} images…` : 'Saving image…');
+  let n = 0;
+  for (const f of media) {
+    try { await createItem({ url: '', files: [f], body: '' }, { type, folder, vetted: false, star: target.star ?? st.star, todo: target.todo ?? st.todo, title: '' }); n++; }
+    catch (e) { toast(e.message || 'Couldn’t save that image'); }
+  }
+  const fname = fById(folder) ? fById(folder).name : target.todo ? 'To Do' : target.star ? 'Review / Try out' : '';
+  if (n) toast(`Saved ${n > 1 ? n + ' images' : 'as Untitled'}${fname ? ' in ' + fname : ''}. Rename it any time`);
+}
 /* One "Move to" menu for cards, the item panel and selections: every folder (indented
    under its parent), a quick search, and one click to move. */
 function openMoveMenu(anchor, ids, after) {
@@ -582,7 +596,11 @@ function openMoveMenu(anchor, ids, after) {
   const m = document.createElement('div');
   m.className = 'move-menu';
   m.setAttribute('role', 'dialog');
-  m.innerHTML = `<div class="move-h">Move ${ids.length > 1 ? ids.length + ' items' : ''} to</div><input class="field move-q" placeholder="Search folders" aria-label="Search folders"><div class="move-list" role="listbox"><button type="button" class="move-i ${cur === '' ? 'on' : ''}" data-move="" role="option">${I('box')}<span>No folder</span></button>${rows.map((r) => `<div class="move-row" data-path="${esc(r.path.toLowerCase())}" style="--d:${r.d}"><button type="button" class="move-i ${inSet.has(r.id) ? 'on' : ''}" data-move="${esc(r.id)}" role="option" title="Move here">${I('folder')}<span>${esc(r.name)}</span>${inSet.has(r.id) ? '<em>✓ In here</em>' : ''}</button>${inSet.has(r.id) ? (one && inSet.size > 1 ? `<button type="button" class="move-add rm" data-unfile="${esc(r.id)}" title="Take it out of this folder">Remove</button>` : '') : `<button type="button" class="move-add" data-also="${esc(r.id)}" title="Keep it where it is and also add it here">+ Also add</button>`}</div>`).join('')}</div><p class="move-tip">Click a folder to move it there. “+ Also add” keeps it in its current folder too.</p>`;
+  const its = ids.map(byId).filter(Boolean), allHave = (k) => its.length && its.every((x) => x[k]);
+  const curType = one ? one.type : null;
+  const lib = Object.keys(TYPES).map((t) => `<div class="move-row" data-path="${esc(TYPES[t].toLowerCase())}"><button type="button" class="move-i ${curType === t ? 'on' : ''}" data-mtype="${t}" title="Move to ${esc(TYPES[t])}">${I(TICON[t])}<span>${esc(TYPES[t])}</span>${curType === t ? '<em>✓ In here</em>' : ''}</button></div>`).join('')
+    + [['todo', 'To Do', 'todo'], ['star', 'Review / Try out', 'star']].map(([k, l, ic]) => `<div class="move-row" data-path="${esc(l.toLowerCase())}"><button type="button" class="move-i ${allHave(k) ? 'on' : ''}" data-mflag="${k}" title="${allHave(k) ? 'Take out of' : 'Add to'} ${l}">${I(ic)}<span>${l}</span><em>${allHave(k) ? '✓ In here' : '+ Add'}</em></button></div>`).join('');
+  m.innerHTML = `<div class="move-h">Move ${ids.length > 1 ? ids.length + ' items' : ''} to</div><input class="field move-q" placeholder="Search tabs and folders" aria-label="Search tabs and folders"><div class="move-list" role="listbox"><div class="move-sec">Library</div>${lib}<div class="move-sec">Folders</div><div class="move-row" data-path="no folder"><button type="button" class="move-i ${cur === '' ? 'on' : ''}" data-move="" role="option">${I('box')}<span>No folder</span></button></div>${rows.map((r) => `<div class="move-row" data-path="${esc(r.path.toLowerCase())}" style="--d:${r.d}"><button type="button" class="move-i ${inSet.has(r.id) ? 'on' : ''}" data-move="${esc(r.id)}" role="option" title="Move here">${I('folder')}<span>${esc(r.name)}</span>${inSet.has(r.id) ? '<em>✓ In here</em>' : ''}</button>${inSet.has(r.id) ? (one && inSet.size > 1 ? `<button type="button" class="move-add rm" data-unfile="${esc(r.id)}" title="Take it out of this folder">Remove</button>` : '') : `<button type="button" class="move-add" data-also="${esc(r.id)}" title="Keep it where it is and also add it here">+ Also add</button>`}</div>`).join('')}</div><p class="move-tip">Click a folder to move it there. “+ Also add” keeps it in its current folder too.</p>`;
   document.body.appendChild(m);
   const r = anchor.getBoundingClientRect(), w = 280;
   m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px';
@@ -592,6 +610,9 @@ function openMoveMenu(anchor, ids, after) {
   q.addEventListener('input', () => { const t = q.value.trim().toLowerCase(); m.querySelectorAll('.move-row[data-path]').forEach((b) => { b.hidden = t && !b.dataset.path.includes(t); }); });
   q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const b = q.value ? m.querySelector('.move-row:not([hidden]) [data-move]') : null; if (b) b.click(); } if (e.key === 'Escape') { e.stopPropagation(); closeMoveMenu(); } });
   m.addEventListener('click', (e) => {
+    const mt = e.target.closest('[data-mtype]'), mf = e.target.closest('[data-mflag]');
+    if (mt) { closeMoveMenu(); if (curType === mt.dataset.mtype) return; ids.forEach((id) => save(id, { type: mt.dataset.mtype, typeLocked: true })); toast(`Moved ${ids.length > 1 ? ids.length + ' items ' : ''}to ${TYPES[mt.dataset.mtype]}`); if (after) after(); return; }
+    if (mf) { closeMoveMenu(); const k = mf.dataset.mflag, on = !allHave(k), name = k === 'todo' ? 'To Do' : 'Review / Try out'; ids.forEach((id) => save(id, { [k]: on })); toast(on ? `Added to ${name}` : `Taken out of ${name}`); if (after) after(); return; }
     const al = e.target.closest('[data-also]'), un = e.target.closest('[data-unfile]');
     if (al) { closeMoveMenu(); addToFolder(ids, al.dataset.also); if (after) after(); return; }
     if (un) { closeMoveMenu(); removeFromFolder(ids[0], un.dataset.unfile); return; }
@@ -1746,6 +1767,9 @@ $('#q').addEventListener('input', syncSearch);
 $('#qClear').onclick = () => { $('#q').value = ''; st.q = ''; syncSearch(); renderHead(); renderFacets(); renderGrid(); $('#q').focus(); };
 $('#q').addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; e.stopPropagation(); if ($('#q').value) $('#qClear').click(); else $('#q').blur(); });
 $('#addBtn').onclick = () => openAdd();
+$('#fab').onclick = () => openAdd();
+// On a phone the whole photo box opens the camera roll / camera
+$('#drop').addEventListener('click', (e) => { if (!e.target.closest('label, input')) $('#aFiles').click(); });
 for (const id of ['#aStar', '#aTodo']) $(id).onclick = () => setTog(id, !isTog(id));
 $('#aTypes').onclick = (e) => { const b = e.target.closest('[data-pick-type]'); if (b) { addPick.type = b.dataset.pickType; renderPicks(); } };
 $('#aFolders').onclick = (e) => { const b = e.target.closest('[data-pick-folder]'); if (b) { addPick.folder = b.dataset.pickFolder; renderPicks(); } };
@@ -1850,7 +1874,7 @@ document.addEventListener('paste', (e) => {
   const cd = e.clipboardData;
   if (!cd || !loaded) return;
   const files = [...cd.files].filter((f) => /^(image|video)\//.test(f.type)), inModal = $('#scrim').classList.contains('open');
-  if (files.length) { e.preventDefault(); if (inModal) addStaged(files); else if (st.view === 'shots') saveShots(files); else openAdd({ files }); return; }
+  if (files.length) { e.preventDefault(); if (inModal) addStaged(files); else if (st.view === 'shots') saveShots(files); else saveDropped(files); return; }
   if (inModal || (e.target.closest && e.target.closest('input,textarea,[contenteditable]'))) return;
   const t = (cd.getData('text') || '').trim();
   const links = linksIn(t);
@@ -1870,7 +1894,13 @@ document.addEventListener('drop', (e) => {
   if (!canDrop(e)) return;
   e.preventDefault(); dragDepth = 0; $('#dropov').classList.remove('on');
   const f = [...e.dataTransfer.files];
-  if (f.length) { if (st.view === 'shots') saveShots(f); else openAdd({ files: f }); return; }
+  if (f.length) {
+    if (st.view === 'shots') return saveShots(f);
+    // Dropped on a folder (sidebar or a Home card) or the To Do / Review tab: it goes there
+    const z = e.target.closest && e.target.closest('[data-drop], [data-open-folder]');
+    const t = !z ? {} : z.dataset.openFolder ? { folder: z.dataset.openFolder } : z.dataset.drop === '__todo' ? { todo: true } : z.dataset.drop === '__star' ? { star: true } : z.dataset.drop && !z.dataset.drop.startsWith('__') ? { folder: z.dataset.drop } : {};
+    return saveDropped(f, t);
+  }
   const uris = e.dataTransfer.getData('text/uri-list').split(/\r?\n/).filter((l) => l && !l.startsWith('#'));
   const links = linksIn(uris.join(' ') || e.dataTransfer.getData('text/plain'));
   if (links.length) quickSave(links);

@@ -2,7 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Library">
+<link rel="apple-touch-icon" href="/icon.svg">
 <title>Emily's Library</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ededed'/%3E%3Ctext x='16' y='22' font-family='Arial' font-weight='700' font-size='17' text-anchor='middle' fill='%230a0a0a'%3EE%3C/text%3E%3C/svg%3E">
@@ -39,7 +45,7 @@
     <div class="mhead"><h2 id="addH">Quick add</h2><button class="xbtn" data-close="add" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <input class="field lg" id="aTitle" type="text" autocomplete="off" placeholder="Title">
     <textarea class="field lg" id="aLinks" rows="1" placeholder="Hyperlink (one per line for several)"></textarea>
-    <div class="drop" id="drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4"/></svg><span>Drop screenshots or recordings, or <label>browse<input type="file" id="aFiles" multiple accept="image/*,video/*" hidden></label></span></div>
+    <div class="drop" id="drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4"/></svg><span class="drop-desk">Drop screenshots or recordings, or <label>browse<input type="file" id="aFiles" multiple accept="image/*,video/*" hidden></label></span><span class="drop-mob">Add photos or videos</span></div>
     <div class="thumbs" id="thumbs"></div>
     <div class="rte add" id="aTextWrap"></div>
     <div class="pickrow"><span class="pick-label">Type</span><div class="picks" id="aTypes" role="radiogroup" aria-label="Type"></div></div>
@@ -98,6 +104,7 @@
     <p class="gate-note">Guests have view-only access: browse, search and open links, but can’t add, edit or delete anything.</p>
   </div>
 </div>
+<button type="button" class="fab" id="fab" aria-label="Add to library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
 <aside class="drawer" id="drawer" aria-label="Item details"></aside>
 <div class="pop" id="pop"></div>
 <div class="bulk" id="bulk" role="toolbar" aria-label="Selected items">

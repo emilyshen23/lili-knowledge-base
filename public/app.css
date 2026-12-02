@@ -671,3 +671,40 @@ body.readonly .act-word, body.readonly .move-btn, body.readonly [data-b="move"] 
 @media (hover: none) { .move-add { opacity: 1; } }
 /* Vetted / To review are gone from the interface */
 #stSeg, .drawer .mrow .seg { display: none !important; }
+.move-sec { margin: 6px 6px 2px; font: 10.5px var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--faint); }
+.move-sec:first-child { margin-top: 0; }
+
+/* Phone: always able to add */
+.fab { display: none; }
+.drop-mob { display: none; }
+.drop { cursor: pointer; }
+@media (max-width: 640px) {
+  .fab { display: grid; place-items: center; position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); width: 56px; height: 56px; border-radius: 50%; background: var(--ink); color: var(--bg); z-index: 45; box-shadow: 0 10px 30px rgba(0, 0, 0, .55); transition: transform .12s ease; }
+  .fab:active { transform: scale(.94); }
+  .fab svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+  body.readonly .fab, .drawer.open ~ .fab, body:has(.drawer.open) .fab, body:has(.scrim.open) .fab { display: none; }
+  .toast { bottom: calc(86px + env(safe-area-inset-bottom)); }
+  .search .kbd { display: none; }
+  /* Quick add as a full-screen sheet with Save pinned at the bottom */
+  .scrim { padding: 0; align-items: stretch; }
+  .modal { width: 100%; height: 100dvh; max-height: none; border-radius: 0; border: 0; padding: calc(12px + env(safe-area-inset-top)) 14px 0; gap: 12px; }
+  .mfoot { position: sticky; bottom: 0; z-index: 4; background: #141414; margin: 4px -14px 0; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); }
+  .mfoot .hint { display: none; }
+  .mfoot .btn.primary { flex: 1; justify-content: center; min-height: 46px; font-size: 15px; }
+  .mfoot .btn.primary .kbd { display: none; }
+  .drop { min-height: 64px; }
+  .drop-desk { display: none; }
+  .drop-mob { display: inline; color: var(--ink); font-size: 15px; }
+  .rte-area { min-height: 140px; }
+  .rte.tall .rte-area, .rte.long .rte-area { min-height: 240px; }
+  .rte-btn { min-width: 38px; height: 36px; }
+  .chip.pick { min-height: 40px; font-size: 14px; }
+  .switch { min-height: 40px; font-size: 14px; }
+  /* Item panel and dialogs fit the phone */
+  .drawer { width: 100%; padding: calc(12px + env(safe-area-inset-top)) 14px calc(48px + env(safe-area-inset-bottom)); }
+  .dacts .btn { min-height: 38px; }
+  .move-menu { width: min(320px, calc(100vw - 16px)); }
+  .move-i, .move-add { min-height: 40px; }
+  .confirm-card { width: 100%; }
+}
+.draft-note:empty { display: none; }
