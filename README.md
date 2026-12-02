@@ -1,6 +1,6 @@
 # Emily's library
 
-A personal design library, open to anyone with the link (no sign-in): references, portfolios, tools and workflow docs. Paste a link or a screenshot; it grabs a preview image and (optionally) Claude files it for you: title, summary, tags, discipline, platform, collection and folder.
+A personal design library: references, portfolios, tools and notes. Anyone with the link can browse it view only; only the owner can make changes (see "Owner editing" below). Paste a link or a screenshot; it grabs a preview image and (optionally) Claude files it for you: title, summary, tags, discipline, platform, collection and folder.
 
 ## Deploy to Vercel (about 10 minutes)
 
@@ -14,6 +14,13 @@ A personal design library, open to anyone with the link (no sign-in): references
    - `MICROLINK_API_KEY`: optional, only if you want more than ~50 portfolio screenshots a day.
 5. **Redeploy** (Deployments → ⋯ → Redeploy) so the new variables load.
 6. Open the site. Your starter library loads on the first visit, and previews fill in while the page is open.
+
+## Owner editing (view only for everyone else)
+
+Set an `EDIT_KEY` environment variable in Vercel (any long random string) and redeploy. Then open the site once as
+`https://<your-site>/?key=<EDIT_KEY>`: your browser remembers the key and you can edit as usual. Everyone else sees a
+"View only" badge and can browse, search and open links, but the server rejects any change without the key. Opening
+`/?key=` (empty) forgets the key on that browser. With no `EDIT_KEY` set (e.g. `npm run local`), everything is editable.
 
 ## Using it
 

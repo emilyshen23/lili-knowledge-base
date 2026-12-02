@@ -67,10 +67,25 @@ function ago(ts) {
 }
 
 /* ---------- server ---------- */
+// Owner editing: open the site once with ?key=YOUR_KEY and this browser remembers it.
+// Everyone else sees the library view only.
+const EDIT_KEY_STORE = 'library.editKey';
+(() => {
+  const u = new URL(location.href), k = u.searchParams.get('key');
+  if (k === null) return;
+  try { if (k) localStorage.setItem(EDIT_KEY_STORE, k); else localStorage.removeItem(EDIT_KEY_STORE); } catch {}
+  u.searchParams.delete('key');
+  history.replaceState(null, '', u.pathname + u.search + u.hash);
+})();
+const editKey = () => { try { return localStorage.getItem(EDIT_KEY_STORE) || ''; } catch { return ''; } };
+const canEdit = () => cfg.canEdit !== false;
+const viewOnly = () => { toast('This library is view only'); };
 async function api(path, opt = {}) {
   const init = { method: opt.method || 'GET', credentials: 'same-origin', headers: {} };
+  const k = editKey();
   if (opt.raw) { init.body = opt.raw; init.headers = opt.headers || {}; }
   else if (opt.body !== undefined) { init.body = JSON.stringify(opt.body); init.headers['content-type'] = 'application/json'; }
+  if (k) init.headers['x-edit-key'] = k;
   let res;
   try { res = await fetch(path, init); } catch { throw { code: 'network', message: 'You seem to be offline' }; }
   let data = null;
@@ -81,6 +96,7 @@ async function api(path, opt = {}) {
 function setItem(it) { const i = items.findIndex((x) => x.id === it.id); if (i >= 0) items[i] = it; else items.unshift(it); }
 const wq = {};
 function save(id, patch) {
+  if (!canEdit()) { viewOnly(); return Promise.resolve(); }
   const it = byId(id);
   if (it) setItem({ ...it, ...patch });
   renderAll();
@@ -95,6 +111,7 @@ function save(id, patch) {
 const jobs = [];
 let running = false, previewPaused = false;
 function enqueue(kind, id, mode) {
+  if (!canEdit()) return;
   if (kind === 'preview' && previewPaused && !mode) return;
   if (jobs.some((j) => j.kind === kind && j.id === id)) return;
   jobs.push({ kind, id, mode });
@@ -170,7 +187,7 @@ function tree(p, d) {
     const twist = hasKids ? `<button class="twist ${open ? 'open' : ''}" data-twist="${esc(f.id)}" aria-expanded="${open}" aria-label="${open ? 'Collapse' : 'Expand'} ${esc(f.name)}">${I('chev')}</button>` : '';
     const row = editFolder === f.id
       ? `<div class="fold" style="--d:${d}"><input class="finput" id="renF" data-id="${esc(f.id)}" value="${esc(f.name)}" aria-label="Folder name"></div>`
-      : `<div class="fold" style="--d:${d}" data-drop="${esc(f.id)}" data-fid="${esc(f.id)}" draggable="true">${twist}${navBtn(`data-folder="${esc(f.id)}"`, 'folder', f.name, n, st.folder === f.id)}<button class="fmenu" data-fmenu="${esc(f.id)}" aria-label="Options for ${esc(f.name)}">···</button></div>`;
+      : `<div class="fold" style="--d:${d}" data-drop="${esc(f.id)}" data-fid="${esc(f.id)}" draggable="${canEdit()}">${twist}${navBtn(`data-folder="${esc(f.id)}"`, 'folder', f.name, n, st.folder === f.id)}<button class="fmenu" data-fmenu="${esc(f.id)}" aria-label="Options for ${esc(f.name)}">···</button></div>`;
     const add = newFolderParent === f.id ? `<div class="fold" style="--d:${d + 1}"><input class="finput" id="newF" placeholder="Subfolder name" aria-label="New subfolder name"></div>` : '';
     return row + (open ? tree(f.id, d + 1) : '') + (open ? add : '');
   }).join('');
@@ -249,7 +266,7 @@ function mediaHtml(it) {
 }
 function card(it) {
   const v = it.status === 'vetted', wait = it.state === 'filing', tags = it.tags || [];
-  return `<article class="card ${sel.has(it.id) ? 'picked' : ''}" data-id="${esc(it.id)}" draggable="true" tabindex="0" aria-label="${esc(it.title || 'Untitled')}">
+  return `<article class="card ${sel.has(it.id) ? 'picked' : ''}" data-id="${esc(it.id)}" draggable="${canEdit()}" tabindex="0" aria-label="${esc(it.title || 'Untitled')}">
   <div class="path">${it.star ? '<span class="st" title="Try soon">★</span>' : ''}${v ? '<span class="sq" title="Vetted"></span>' : ''}<span title="${esc(pathOf(it))}">${esc(pathOf(it).split('/').slice(-2).join('/'))}</span></div>
   <div class="acts">
     <button data-a="pick" title="Select" aria-label="Select">${I('box')}</button>
@@ -338,6 +355,7 @@ function renderShots() {
   return bar + (list.length ? `<div class="masonry">${list.map(shotTile).join('')}</div>` : `<div class="empty"><b>None</b>${filtered ? '<span>Nothing matches these filters.</span>' : ''}</div>`);
 }
 async function saveShots(files) {
+  if (!canEdit()) return viewOnly();
   const list = files.filter((f) => /^(image|video)\//.test(f.type));
   if (!list.length) return;
   if (st.view !== 'shots') go({ view: 'shots' });
@@ -454,6 +472,7 @@ function commitDeletes() {
   for (const it of p.items) api(`/api/item?id=${enc(it.id)}`, { method: 'DELETE' }).catch((e) => { items.push(it); renderAll(); toast(e.message || 'Couldn’t delete that'); });
 }
 function deleteItems(ids) {
+  if (!canEdit()) return viewOnly();
   commitDeletes();
   const gone = items.filter((i) => ids.includes(i.id));
   if (!gone.length) return;
@@ -470,7 +489,7 @@ function deleteItems(ids) {
 // Leaving the page finishes any delete that's still waiting on Undo
 addEventListener('pagehide', () => {
   if (!pendingDel) return;
-  for (const it of pendingDel.items) fetch(`/api/item?id=${enc(it.id)}`, { method: 'DELETE', credentials: 'same-origin', keepalive: true });
+  for (const it of pendingDel.items) fetch(`/api/item?id=${enc(it.id)}`, { method: 'DELETE', credentials: 'same-origin', keepalive: true, headers: editKey() ? { 'x-edit-key': editKey() } : {} });
   pendingDel = null;
 });
 function moveItems(ids, folder) {
@@ -553,6 +572,7 @@ function resetAdd() {
   $('#aDraftNote').textContent = '';
 }
 function openAdd(o = {}) {
+  if (!canEdit()) return viewOnly();
   if (!$('#scrim').classList.contains('open')) {
     resetAdd();
     const d = readDraft();
@@ -638,6 +658,7 @@ const findDup = (u) => { const k = urlKey(u); return items.find((i) => i.url && 
 const linksIn = (t) => [...new Set(String(t || '').split(/\s+/).filter((s) => /^https?:\/\/\S+\.\S+/i.test(s)))];
 // Lands wherever you are: the open folder, Try soon, or Vetted
 async function quickSave(links) {
+  if (!canEdit()) return viewOnly();
   return quickSaveWith(links, { type: 'auto', folder: st.folder || (cfg.ai ? 'auto' : ''), vetted: st.status === 'vetted', star: st.star });
 }
 async function quickSaveWith(links, opts) {
@@ -1129,6 +1150,7 @@ function setFull(on) {
   if (b) { b.innerHTML = I(on ? 'collapse' : 'expand'); b.title = on ? 'Exit full screen (F)' : 'Full screen (F)'; b.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen'); }
 }
 function enterDoc(it) {
+  if (!canEdit()) return;
   editingBody = true;
   const dr = $('#drawer');
   dr.classList.add('docmode', 'full');
@@ -1164,6 +1186,7 @@ function renderDetail() {
   <div id="dBody" class="${bodyEnter ? 'enter' : ''}">${it.body ? `<div class="md">${md(it.body)}</div>` : '<p class="meta">None</p>'}</div>
   <p class="meta">Added ${ago(it.createdAt)}${it.source ? ' · ' + esc(it.source) : ''}</p>`;
   bodyEnter = false;
+  if (!canEdit()) dr.querySelectorAll('input, textarea, select').forEach((el) => { el.disabled = true; });
 }
 // A note being edited saves itself when you close the panel or move to another item
 function commitBodyEdit() {
@@ -1539,14 +1562,14 @@ dr.addEventListener('change', async (e) => {
 
 document.addEventListener('keydown', (e) => {
   const typing = /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '') || !!(document.activeElement && document.activeElement.isContentEditable);
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (loaded) openAdd(); return; }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { if (!canEdit()) return; e.preventDefault(); if (loaded) openAdd(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && $('#scrim').classList.contains('open')) { e.preventDefault(); submitAdd(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && editingBody && $('#dBodyIn')) { e.preventDefault(); $('#drawer [data-d="donebody"]').click(); return; }
   if (e.key === '/' && !typing) { e.preventDefault(); $('#q').focus(); return; }
   const modal = $('#scrim').classList.contains('open') || !$('#keys').hidden;
   if (!typing && !modal && !e.metaKey && !e.ctrlKey && !e.altKey && loaded) {
     if (e.key === '?') { e.preventDefault(); return openKeys(); }
-    if (e.key === 'n' || e.key === 'N') { e.preventDefault(); return openAdd(); }
+    if ((e.key === 'n' || e.key === 'N') && canEdit()) { e.preventDefault(); return openAdd(); }
     if (openId && (e.key === 'j' || e.key === 'ArrowDown')) { e.preventDefault(); return stepDetail(1); }
     if (openId && (e.key === 'k' || e.key === 'ArrowUp')) { e.preventDefault(); return stepDetail(-1); }
     if (openId && e.key === 'o') { const it = byId(openId); if (it && isHttps(it.url)) window.open(it.url, '_blank', 'noopener'); return; }
@@ -1580,7 +1603,7 @@ let dragDepth = 0, innerDrag = false;
 // Links dragged from another tab or the address bar count, but not this page's own cards and links
 const dragTypes = (e) => [...((e.dataTransfer && e.dataTransfer.types) || [])];
 const hasFiles = (e) => dragTypes(e).includes('Files');
-const canDrop = (e) => loaded && (hasFiles(e) || (!innerDrag && dragTypes(e).includes('text/uri-list')));
+const canDrop = (e) => loaded && canEdit() && (hasFiles(e) || (!innerDrag && dragTypes(e).includes('text/uri-list')));
 document.addEventListener('dragstart', () => { innerDrag = true; });
 document.addEventListener('dragend', () => { innerDrag = false; });
 document.addEventListener('dragenter', (e) => { if (!canDrop(e)) return; dragDepth++; $('#dropov').classList.add('on'); });
@@ -1613,6 +1636,8 @@ async function boot() {
   let s;
   try { s = await api('/api/session'); } catch { $('#grid').innerHTML = '<div class="empty"><b>Can’t reach the server</b>Check your connection and refresh.</div>'; return; }
   cfg = s;
+  document.body.classList.toggle('readonly', !canEdit());
+  if (!canEdit() && !$('#voBadge')) $('#title').insertAdjacentHTML('afterend', '<span class="vo-badge" id="voBadge" title="You can browse and open links. Only the owner can make changes.">View only</span>');
   try { await refresh(); }
   catch (e) { $('#grid').innerHTML = `<div class="empty"><b>Your library couldn’t load</b>${esc(e.message || '')}</div>`; }
 }

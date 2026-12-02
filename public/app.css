@@ -539,3 +539,16 @@ html.orb-on #dBody .md a, html.orb-on #dBody .md a * { cursor: pointer !importan
 .rte-colors .sw { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 5px; background: #111; border: 1px solid var(--line2); font-weight: 700; font-size: 13px; }
 .sw-default { color: #e4e4e4; }
 html.orb-on .rte-colors button { cursor: pointer !important; }
+
+/* View only: people with the link can browse, search and open links, but not change anything */
+.vo-badge { display: inline-flex; align-items: center; margin-left: 10px; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line2); color: var(--mute); font: 11px var(--mono); letter-spacing: .04em; text-transform: uppercase; vertical-align: middle; }
+body.readonly #addBtn, body.readonly .nav[data-act="add"], body.readonly .nav.addf, body.readonly .fmenu,
+body.readonly .card .acts button:not([data-a="copy"]), body.readonly .shot .acts,
+body.readonly [data-d="del"], body.readonly [data-d="refile"], body.readonly [data-d="edit"], body.readonly [data-d="shot"],
+body.readonly .drawer label.btn, body.readonly .gi .btn, body.readonly .bulk, body.readonly .shotbar, body.readonly .dropov { display: none !important; }
+body.readonly .drawer .seg, body.readonly .drawer [data-d="star"], body.readonly .drawer .chips { pointer-events: none; }
+body.readonly .drawer .seg button:not(.on), body.readonly .drawer .chips .chip:not(.on) { opacity: .45; }
+body.readonly .drawer :is(input, textarea, select):disabled { opacity: 1; color: var(--ink); -webkit-text-fill-color: var(--ink); cursor: default; }
+body.readonly #dBody .md { cursor: auto; }
+html.orb-on body.readonly #dBody .md, html.orb-on body.readonly #dBody .md * { cursor: none !important; }
+body.readonly .grp [data-act="newfolder"], body.readonly .fcard .hint { display: none !important; }
