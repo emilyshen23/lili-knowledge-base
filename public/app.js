@@ -8,7 +8,7 @@ const P = {
   bulb: 'M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0012 3z', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
   folder: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z', stack: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', chat: 'M4 5h16v11H8l-4 4z',
   pulse: 'M3 12h4l2-6 4 12 2-6h6', pages: 'M5 3h10l4 4v14H5zM15 3v4h4', check: 'M5 12l5 5 9-10', refresh: 'M20 11a8 8 0 10-2.3 5.7M20 4v7h-7',
-  hr: 'M4 12h16', todo: 'M5 5h14v14H5zM8.5 12l2.5 2.5 5-5', expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', collapse: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z', box: 'M5 5h14v14H5z', chev: 'M9 6l6 6-6 6', home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', shots: 'M4 5h16v14H4zM8 15l3-3 2 2 3-3 4 4M9 9.5h.01',
+  hr: 'M4 12h16', x: 'M6 6l12 12M18 6L6 18', todo: 'M5 5h14v14H5zM8.5 12l2.5 2.5 5-5', expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', collapse: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z', box: 'M5 5h14v14H5z', chev: 'M9 6l6 6-6 6', home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', shots: 'M4 5h16v14H4zM8 15l3-3 2 2 3-3 4 4M9 9.5h.01',
 };
 const I = (n, cls = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${cls}"><path d="${P[n]}"/></svg>`;
 const TYPES = { reference: 'References', resource: 'Resources', person: 'People', idea: 'Ideas', workflow: 'Notes' };
@@ -33,6 +33,7 @@ const byId = (id) => items.find((i) => i.id === id);
 // An item lives in its main folder plus any extra folders it was added to
 const inFolders = (it) => [...new Set([it.folder, ...(it.also || [])].filter(Boolean))];
 const inAny = (it, set) => inFolders(it).some((id) => set.has(id));
+const tabOf = (f) => { const c = f ? fchain(f.id) : []; return (c[0] && c[0].tab) || ''; };
 const fById = (id) => (id ? folders.find((f) => f.id === id) : null);
 const kids = (p) => folders.filter((f) => (f.parent || '') === (p || '')).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(String(b.name)));
 function desc(id) { const out = new Set([id]); let grew = true; while (grew) { grew = false; for (const f of folders) if (f.parent && out.has(f.parent) && !out.has(f.id)) { out.add(f.id); grew = true; } } return out; }
@@ -215,9 +216,9 @@ const plainView = () => !st.folder && !st.pat && !st.star && !st.todo;
 
 /* ---------- sidebar ---------- */
 const navBtn = (attrs, icon, name, count, on, iconCls = '') => `<button class="nav ${on ? 'on' : ''}" ${attrs}>${I(icon, iconCls)}<span class="nm">${esc(name)}</span>${count != null ? `<span class="ct">${count}</span>` : ''}</button>`;
-function tree(p, d) {
+function tree(p, d, tab = '') {
   if (d > 8) return '';
-  return kids(p).map((f) => {
+  return kids(p).filter((f) => p !== '' || (f.tab || '') === tab).map((f) => {
     const ds = desc(f.id), n = items.filter((i) => inAny(i, ds)).length;
     const hasKids = kids(f.id).length > 0, open = !collapsed.has(f.id);
     const twist = hasKids ? `<button class="twist ${open ? 'open' : ''}" data-twist="${esc(f.id)}" aria-expanded="${open}" aria-label="${open ? 'Collapse' : 'Expand'} ${esc(f.name)}">${I('chev')}</button>` : '';
@@ -241,13 +242,15 @@ function renderSide() {
   h += `<div class="dropzone" data-drop="__todo">${navBtn('data-todo="1"', 'todo', 'To Do', items.filter((i) => i.todo).length, st.todo && !st.folder && !st.pat, 'todoI')}</div>`;
   h += `<div class="dropzone" data-drop="__star">${navBtn('data-star="1"', 'star', 'Review / Try out', starred, st.star && !st.folder && !st.pat, 'starI')}</div>`;
   h += `<div class="grp">Library</div>`;
-  for (const t in TYPES) h += navBtn(`data-view="${t}"`, TICON[t], TYPES[t], c(t), plainView() && st.view === t);
+  for (const t in TYPES) {
+    h += navBtn(`data-view="${t}"`, TICON[t], TYPES[t], c(t), plainView() && st.view === t);
+    h += tree('', 1, t);
+    if (newFolderParent === 'tab:' + t) h += `<div class="fold" style="--d:1"><input class="finput" id="newF" placeholder="Folder name" aria-label="New folder name"></div>`;
+  }
   h += `<div class="grp">Folders<button data-act="newfolder" aria-label="New folder" title="New folder">${I('plus')}</button></div>`;
   h += tree('', 0);
   if (newFolderParent === '') h += `<div class="fold"><input class="finput" id="newF" placeholder="Folder name" aria-label="New folder name"></div>`;
-  if (!folders.length && newFolderParent === null) h += `<p class="hint">Make folders, then drag cards onto them.</p>`;
   if (newFolderParent !== '') h += `<button class="nav addf" data-act="newfolder">${I('plus')}<span class="nm">New folder</span></button>`;
-  if (folders.length > 1) h += `<p class="hint fhint">Drag folders to reorder or nest them.</p>`;
   const pats = {};
   items.forEach((i) => { if (i.pattern) pats[i.pattern] = (pats[i.pattern] || 0) + 1; });
   const pl = Object.entries(pats).sort((x, y) => y[1] - x[1]);
@@ -330,13 +333,13 @@ function renderGrid() {
   const portfolioView = st.view === 'person' || fchain(st.folder).some((f) => /portfolio/i.test(f.name));
   g.classList.toggle('wide', portfolioView);
   if (!loaded) { g.innerHTML = '<div class="sk"></div>'.repeat(8); return; }
-  const list = visible();
+  const list = visible(), strip = folderStrip();
   if (!list.length) {
     const filtered = st.q || st.tag || st.disc || st.plat || st.status !== 'any';
-    g.innerHTML = `<div class="empty"><b>None</b>${filtered ? '<span>Nothing matches these filters.</span>' : items.length ? '' : '<span>Press ⌘K, or paste a screenshot or link anywhere.</span>'}</div>`;
+    g.innerHTML = strip + (strip && !filtered ? '' : `<div class="empty"><b>None</b>${filtered ? '<span>Nothing matches these filters.</span>' : items.length ? '' : '<span>Press ⌘K, or paste a screenshot or link anywhere.</span>'}</div>`);
     return;
   }
-  g.innerHTML = list.map(card).join('');
+  g.innerHTML = strip + list.map(card).join('');
 }
 function thumbOf(it) {
   const m = (it.media || [])[0];
@@ -353,15 +356,91 @@ function folderArt(list) {
   return `<div class="folder" aria-hidden="true"><div class="folder-back"></div><div class="folder-papers">${papers}</div><div class="folder-front"></div></div>`;
 }
 const newestFirst = (a, b) => (b.star ? 1 : 0) - (a.star ? 1 : 0) || (b.createdAt || 0) - (a.createdAt || 0);
-function renderHome() {
-  const cardFor = (f) => {
+function folderCard(f) {
+  {
     const ds = desc(f.id), inside = items.filter((i) => inAny(i, ds)).sort(newestFirst);
     const subs = kids(f.id).map((k) => { const n = items.filter((i) => inAny(i, desc(k.id))).length; return `<button data-open-folder="${esc(k.id)}">${esc(k.name)}<span>${n}</span></button>`; }).join('');
     const hasPics = inside.some(thumbOf);
     const list = hasPics ? '' : inside.length ? `<ul class="flist">${inside.slice(0, 3).map((i) => `<li>${esc(i.title || 'Untitled')}</li>`).join('')}</ul>` : '<p class="hint">None</p>';
     return `<article class="fcard" data-open-folder="${esc(f.id)}" tabindex="0">${folderArt(inside)}<div class="fbody"><div class="frow"><h3>${esc(f.name)}</h3><span class="ct">${inside.length}</span></div>${list}${subs ? `<div class="fsubs">${subs}</div>` : ''}</div></article>`;
-  };
-  return `<div class="fcards">${kids('').map(cardFor).join('')}</div>`;
+  }
+}
+// "+ New folder" card: same shape as a folder; click to name it
+const newFolderCard = () => canEdit() ? `<article class="fcard fnew" data-newfolder tabindex="0">${folderArt([])}<div class="fbody"><div class="frow"><h3>${I('plus')} New folder</h3></div><p class="hint">Click to name it</p></div></article>` : '';
+/* Home shows what you pin: folders, library tabs, To Do, Review / Try out. Until you choose,
+   it shows your top folders. × on a card unpins it; "+ Add to Home" picks what to show. */
+let homePins = null;
+const defaultPins = () => kids('').filter((f) => !f.tab).map((f) => 'f:' + f.id);
+const currentPins = () => (Array.isArray(homePins) ? homePins : defaultPins()).filter((k) => !k.startsWith('f:') || fById(k.slice(2)));
+async function setPins(next) {
+  homePins = next;
+  renderGrid();
+  try { homePins = (await api('/api/settings', { method: 'PATCH', body: { home: next } })).settings.home; } catch (e) { toast(e.message || 'Couldn’t save Home'); }
+}
+function pinCard(k) {
+  const x = canEdit() ? `<button type="button" class="fpin-x" data-unpin="${esc(k)}" title="Remove from Home" aria-label="Remove from Home">${I('x')}</button>` : '';
+  if (k.startsWith('f:')) { const f = fById(k.slice(2)); return f ? folderCard(f).replace('<article class="fcard"', `<article class="fcard pinned"`).replace('</article>', `${x}</article>`) : ''; }
+  let title, list, attr, subs = '';
+  if (k.startsWith('t:')) {
+    const t = k.slice(2);
+    title = TYPES[t]; list = items.filter((i) => i.type === t); attr = `data-open-view="${t}"`;
+    subs = kids('').filter((f) => f.tab === t).map((f) => `<button data-open-folder="${esc(f.id)}">${esc(f.name)}<span>${items.filter((i) => inAny(i, desc(f.id))).length}</span></button>`).join('');
+  } else if (k === 'todo') { title = 'To Do'; list = items.filter((i) => i.todo); attr = 'data-open-todo="1"'; }
+  else if (k === 'star') { title = 'Review / Try out'; list = items.filter((i) => i.star); attr = 'data-open-star="1"'; }
+  else return '';
+  list = list.sort(newestFirst);
+  const hasPics = list.some(thumbOf);
+  const body = hasPics ? '' : list.length ? `<ul class="flist">${list.slice(0, 3).map((i) => `<li>${esc(i.title || 'Untitled')}</li>`).join('')}</ul>` : '<p class="hint">None</p>';
+  return `<article class="fcard pinned" ${attr} tabindex="0">${folderArt(list)}<div class="fbody"><div class="frow"><h3>${esc(title)}</h3><span class="ct">${list.length}</span></div>${body}${subs ? `<div class="fsubs">${subs}</div>` : ''}</div>${x}</article>`;
+}
+const addHomeCard = () => canEdit() ? `<article class="fcard fnew" data-addhome tabindex="0">${folderArt([])}<div class="fbody"><div class="frow"><h3>${I('plus')} Add to Home</h3></div><p class="hint">Pin folders or library tabs here</p></div></article>` : '';
+function renderHome() {
+  return `<div class="fcards">${currentPins().map(pinCard).join('')}${addHomeCard()}</div>`;
+}
+// Checklist of everything that can sit on Home
+function openHomeMenu(anchor) {
+  closeMoveMenu();
+  const m = document.createElement('div');
+  m.className = 'move-menu';
+  m.setAttribute('role', 'dialog');
+  m.setAttribute('aria-label', 'What’s on Home');
+  const rows = [];
+  const walk = (p, d) => { if (d > 8) return; for (const f of kids(p)) { rows.push({ f, d }); walk(f.id, d + 1); } };
+  walk('', 0);
+  const box = (on) => `<span class="cb ${on ? 'on' : 'off'}" aria-hidden="true">${on ? '✓' : ''}</span>`;
+  function draw() {
+    const pins = new Set(currentPins()), q = (m.querySelector('.move-q') || {}).value || '';
+    const row = (k, label, icon, d = 0, path = label) => `<div class="move-row" data-path="${esc(path.toLowerCase())}" style="--d:${d}"><button type="button" class="move-i" role="checkbox" aria-checked="${pins.has(k)}" data-pin="${esc(k)}">${box(pins.has(k))}${I(icon)}<span>${esc(label)}</span></button></div>`;
+    m.innerHTML = `<div class="move-top"><div class="move-h">On Home</div><button type="button" class="btn primary move-done" data-mdone>Done</button></div><input class="field move-q" placeholder="Search" aria-label="Search" value="${esc(q)}"><div class="move-list"><div class="move-sec">Library</div>${Object.keys(TYPES).map((t) => row('t:' + t, TYPES[t], TICON[t])).join('')}${row('todo', 'To Do', 'todo')}${row('star', 'Review / Try out', 'star')}<div class="move-sec">Folders</div>${rows.map(({ f, d }) => row('f:' + f.id, f.name, 'folder', d, fchain(f.id).map((x) => x.name).join(' / '))).join('')}</div>`;
+    const t = q.trim().toLowerCase();
+    m.querySelectorAll('.move-row[data-path]').forEach((b) => { b.hidden = t && !b.dataset.path.includes(t); });
+  }
+  draw();
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect(), w = Math.min(300, innerWidth - 16);
+  m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px';
+  const h = Math.min(m.offsetHeight, innerHeight - 16);
+  m.style.top = (r.top + 12 + h > innerHeight ? Math.max(8, innerHeight - h - 8) : r.top + 12) + 'px';
+  const done = () => closeMoveMenu();
+  m._done = done;
+  m.addEventListener('input', (e) => { if (e.target.classList.contains('move-q')) { const t = e.target.value.trim().toLowerCase(); m.querySelectorAll('.move-row[data-path]').forEach((b) => { b.hidden = t && !b.dataset.path.includes(t); }); } });
+  m.addEventListener('keydown', (e) => { if (e.key === 'Escape' || (e.key === 'Enter' && e.target.classList.contains('move-q'))) { e.preventDefault(); e.stopPropagation(); done(); } });
+  m.addEventListener('click', (e) => {
+    if (e.target.closest('[data-mdone]')) return done();
+    const b = e.target.closest('[data-pin]');
+    if (!b) return;
+    const k = b.dataset.pin, cur = currentPins();
+    setPins(cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]);
+    const keep = m.querySelector('.move-list').scrollTop; draw(); m.querySelector('.move-list').scrollTop = keep;
+  });
+  setTimeout(() => m.querySelector('.move-q').focus({ preventScroll: true }), 0);
+}
+// Folders shown at the top of a folder (its subfolders) or a library tab (its folders)
+function folderStrip() {
+  if (st.q || st.star || st.todo || st.pat) return '';
+  const subs = st.folder ? kids(st.folder) : TYPES[st.view] ? kids('').filter((f) => f.tab === st.view) : null;
+  if (!subs) return '';
+  return `<div class="fstrip"><div class="fcards">${subs.map(folderCard).join('')}${newFolderCard()}</div></div>`;
 }
 function topTags(list, n) {
   const c = {};
@@ -589,49 +668,70 @@ async function saveDropped(files, target = {}) {
    under its parent), a quick search, and one click to move. */
 function openMoveMenu(anchor, ids, after) {
   closeMoveMenu();
-  const one = ids.length === 1 ? byId(ids[0]) : null, cur = one ? one.folder || '' : null, inSet = new Set(one ? inFolders(one) : []);
   const rows = [];
   const walk = (p, d) => { if (d > 8) return; for (const f of kids(p)) { rows.push({ id: f.id, name: f.name, d, path: fchain(f.id).map((x) => x.name).join(' / ') }); walk(f.id, d + 1); } };
   walk('', 0);
   const m = document.createElement('div');
   m.className = 'move-menu';
   m.setAttribute('role', 'dialog');
-  const its = ids.map(byId).filter(Boolean), allHave = (k) => its.length && its.every((x) => x[k]);
-  const curType = one ? one.type : null;
-  const lib = Object.keys(TYPES).map((t) => `<div class="move-row" data-path="${esc(TYPES[t].toLowerCase())}"><button type="button" class="move-i ${curType === t ? 'on' : ''}" data-mtype="${t}" title="Move to ${esc(TYPES[t])}">${I(TICON[t])}<span>${esc(TYPES[t])}</span>${curType === t ? '<em>✓ In here</em>' : ''}</button></div>`).join('')
-    + [['todo', 'To Do', 'todo'], ['star', 'Review / Try out', 'star']].map(([k, l, ic]) => `<div class="move-row" data-path="${esc(l.toLowerCase())}"><button type="button" class="move-i ${allHave(k) ? 'on' : ''}" data-mflag="${k}" title="${allHave(k) ? 'Take out of' : 'Add to'} ${l}">${I(ic)}<span>${l}</span><em>${allHave(k) ? '✓ In here' : '+ Add'}</em></button></div>`).join('');
-  m.innerHTML = `<div class="move-h">Move ${ids.length > 1 ? ids.length + ' items' : ''} to</div><input class="field move-q" placeholder="Search tabs and folders" aria-label="Search tabs and folders"><div class="move-list" role="listbox"><div class="move-sec">Library</div>${lib}<div class="move-sec">Folders</div><div class="move-row" data-path="no folder"><button type="button" class="move-i ${cur === '' ? 'on' : ''}" data-move="" role="option">${I('box')}<span>No folder</span></button></div>${rows.map((r) => `<div class="move-row" data-path="${esc(r.path.toLowerCase())}" style="--d:${r.d}"><button type="button" class="move-i ${inSet.has(r.id) ? 'on' : ''}" data-move="${esc(r.id)}" role="option" title="Move here">${I('folder')}<span>${esc(r.name)}</span>${inSet.has(r.id) ? '<em>✓ In here</em>' : ''}</button>${inSet.has(r.id) ? (one && inSet.size > 1 ? `<button type="button" class="move-add rm" data-unfile="${esc(r.id)}" title="Take it out of this folder">Remove</button>` : '') : `<button type="button" class="move-add" data-also="${esc(r.id)}" title="Keep it where it is and also add it here">+ Also add</button>`}</div>`).join('')}</div><p class="move-tip">Click a folder to move it there. “+ Also add” keeps it in its current folder too.</p>`;
+  m.setAttribute('aria-label', 'Where this lives');
+  let changed = false;
+  // Checked = it's in there. Several items: a dash means some of them are.
+  const state = (test) => { const its = ids.map(byId).filter(Boolean), n = its.filter(test).length; return n === 0 ? 'off' : n === its.length ? 'on' : 'some'; };
+  const box = (st) => `<span class="cb ${st}" aria-hidden="true">${st === 'on' ? '✓' : st === 'some' ? '–' : ''}</span>`;
+  const radio = (on) => `<span class="rd ${on ? 'on' : ''}" aria-hidden="true"></span>`;
+  function draw() {
+    const its = ids.map(byId).filter(Boolean), q = (m.querySelector('.move-q') || {}).value || '';
+    const types = Object.keys(TYPES).map((t) => { const on = its.length && its.every((x) => x.type === t); return `<div class="move-row" data-path="${esc(TYPES[t].toLowerCase())}"><button type="button" class="move-i" role="radio" aria-checked="${on}" data-mtype="${t}">${radio(on)}${I(TICON[t])}<span>${esc(TYPES[t])}</span></button></div>`; }).join('');
+    const flags = [['todo', 'To Do', 'todo'], ['star', 'Review / Try out', 'star']].map(([k, l, ic]) => { const st = state((x) => x[k]); return `<div class="move-row" data-path="${esc(l.toLowerCase())}"><button type="button" class="move-i" role="checkbox" aria-checked="${st === 'on' ? 'true' : st === 'some' ? 'mixed' : 'false'}" data-mflag="${k}">${box(st)}${I(ic)}<span>${l}</span></button></div>`; }).join('');
+    const fold = rows.map((r) => { const st = state((x) => inFolders(x).includes(r.id)); return `<div class="move-row" data-path="${esc(r.path.toLowerCase())}" style="--d:${r.d}"><button type="button" class="move-i" role="checkbox" aria-checked="${st === 'on' ? 'true' : st === 'some' ? 'mixed' : 'false'}" data-mfold="${esc(r.id)}">${box(st)}${I('folder')}<span>${esc(r.name)}</span></button></div>`; }).join('');
+    m.innerHTML = `<div class="move-top"><div class="move-h">${ids.length > 1 ? ids.length + ' items' : 'This item'} lives in</div><button type="button" class="btn primary move-done" data-mdone>Done</button></div><input class="field move-q" placeholder="Search tabs and folders" aria-label="Search tabs and folders" value="${esc(q)}"><div class="move-list"><div class="move-sec">Library · pick one</div>${types}${flags}<div class="move-sec">Folders · check any</div>${fold || '<p class="move-tip">No folders yet.</p>'}</div>`;
+    filter();
+  }
+  function filter() {
+    const q = m.querySelector('.move-q'), t = q.value.trim().toLowerCase();
+    m.querySelectorAll('.move-row[data-path]').forEach((b) => { b.hidden = t && !b.dataset.path.includes(t); });
+  }
+  draw();
   document.body.appendChild(m);
-  const r = anchor.getBoundingClientRect(), w = 280;
+  const r = anchor.getBoundingClientRect(), w = Math.min(300, innerWidth - 16);
   m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px';
-  const below = r.bottom + 6, h = Math.min(420, innerHeight - 16);
-  m.style.top = (below + h > innerHeight ? Math.max(8, r.top - 6 - Math.min(h, m.offsetHeight)) : below) + 'px';
-  const q = m.querySelector('.move-q');
-  q.addEventListener('input', () => { const t = q.value.trim().toLowerCase(); m.querySelectorAll('.move-row[data-path]').forEach((b) => { b.hidden = t && !b.dataset.path.includes(t); }); });
-  q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const b = q.value ? m.querySelector('.move-row:not([hidden]) [data-move]') : null; if (b) b.click(); } if (e.key === 'Escape') { e.stopPropagation(); closeMoveMenu(); } });
+  const h = Math.min(m.offsetHeight, innerHeight - 16);
+  m.style.top = (r.bottom + 6 + h > innerHeight ? Math.max(8, r.top - 6 - h) : r.bottom + 6) + 'px';
+  const done = () => { closeMoveMenu(); if (changed) { toast(ids.length > 1 ? `Updated ${ids.length} items` : 'Updated where it lives'); if (after) after(); } };
+  m.addEventListener('input', (e) => { if (e.target.classList.contains('move-q')) filter(); });
+  m.addEventListener('keydown', (e) => { if (e.key === 'Escape' || (e.key === 'Enter' && e.target.classList.contains('move-q'))) { e.preventDefault(); e.stopPropagation(); done(); } });
   m.addEventListener('click', (e) => {
-    const mt = e.target.closest('[data-mtype]'), mf = e.target.closest('[data-mflag]');
-    if (mt) { closeMoveMenu(); if (curType === mt.dataset.mtype) return; ids.forEach((id) => save(id, { type: mt.dataset.mtype, typeLocked: true })); toast(`Moved ${ids.length > 1 ? ids.length + ' items ' : ''}to ${TYPES[mt.dataset.mtype]}`); if (after) after(); return; }
-    if (mf) { closeMoveMenu(); const k = mf.dataset.mflag, on = !allHave(k), name = k === 'todo' ? 'To Do' : 'Review / Try out'; ids.forEach((id) => save(id, { [k]: on })); toast(on ? `Added to ${name}` : `Taken out of ${name}`); if (after) after(); return; }
-    const al = e.target.closest('[data-also]'), un = e.target.closest('[data-unfile]');
-    if (al) { closeMoveMenu(); addToFolder(ids, al.dataset.also); if (after) after(); return; }
-    if (un) { closeMoveMenu(); removeFromFolder(ids[0], un.dataset.unfile); return; }
-    const b = e.target.closest('[data-move]');
-    if (!b) return;
-    closeMoveMenu();
-    if (cur !== null && b.dataset.move === cur) return;
-    moveItems(ids, b.dataset.move);
-    if (after) after();
+    if (e.target.closest('[data-mdone]')) return done();
+    const t = e.target.closest('[data-mtype]'), f = e.target.closest('[data-mflag]'), fo = e.target.closest('[data-mfold]');
+    if (!t && !f && !fo) return;
+    const its = ids.map(byId).filter(Boolean);
+    if (t) its.forEach((x) => { if (x.type !== t.dataset.mtype) save(x.id, { type: t.dataset.mtype, typeLocked: true }); });
+    if (f) { const k = f.dataset.mflag, on = state((x) => x[k]) !== 'on'; its.forEach((x) => save(x.id, { [k]: on })); }
+    if (fo) {
+      const id = fo.dataset.mfold, add = state((x) => inFolders(x).includes(id)) !== 'on';
+      for (const x of its) {
+        const cur = inFolders(x);
+        const next = add ? (cur.includes(id) ? cur : [...cur, id]) : cur.filter((y) => y !== id);
+        save(x.id, { folder: next[0] || '', also: next.slice(1), folderLocked: true });
+      }
+    }
+    changed = true;
+    const keep = m.querySelector('.move-list').scrollTop;
+    draw();
+    m.querySelector('.move-list').scrollTop = keep;
   });
-  setTimeout(() => q.focus(), 0);
+  m._done = done;
+  setTimeout(() => m.querySelector('.move-q').focus({ preventScroll: true }), 0);
 }
 function closeMoveMenu() { document.querySelectorAll('.move-menu').forEach((m) => m.remove()); }
-document.addEventListener('mousedown', (e) => { if (!(e.target.closest && e.target.closest('.move-menu, [data-a="move"], [data-d="move"], [data-b="move"]'))) closeMoveMenu(); }, true);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.move-menu')) { e.stopImmediatePropagation(); closeMoveMenu(); } }, true);
+document.addEventListener('mousedown', (e) => { if (!(e.target.closest && e.target.closest('.move-menu, [data-a="move"], [data-d="move"], [data-b="move"], [data-addhome]'))) { const m = document.querySelector('.move-menu'); if (m && m._done) m._done(); else closeMoveMenu(); } }, true);
+document.addEventListener('keydown', (e) => { const m = document.querySelector('.move-menu'); if (e.key === 'Escape' && m) { e.stopImmediatePropagation(); if (m._done) m._done(); else closeMoveMenu(); } }, true);
 
 /* ---------- folders ---------- */
-async function addFolder(name, parent) {
-  try { const r = await api('/api/folders', { method: 'POST', body: { name, parent: parent || '' } }); folders.push(r.folder); renderAll(); }
+async function addFolder(name, parent, tab = '') {
+  if (String(parent || '').startsWith('tab:')) { tab = parent.slice(4); parent = ''; }
+  try { const r = await api('/api/folders', { method: 'POST', body: { name, parent: parent || '', tab } }); folders.push(r.folder); renderAll(); return r.folder; }
   catch (e) { toast(e.message); }
 }
 async function renameFolder(id, name) {
@@ -1508,7 +1608,7 @@ sideEl.addEventListener('click', async (e) => {
   else if (d.review) go({ view: 'all', status: 'review' });
   else if (d.vetted) go({ view: 'all', status: 'vetted' });
   else if (d.view) go({ view: d.view });
-  else if (d.folder) go({ view: 'all', folder: d.folder });
+  else if (d.folder) go({ view: tabOf(fById(d.folder)) || 'all', folder: d.folder });
   else if (d.pat) go({ view: 'all', pat: d.pat });
 });
 sideEl.addEventListener('keydown', (e) => {
@@ -1652,8 +1752,29 @@ function toggleSel(id) {
   renderBulk();
 }
 grid.addEventListener('click', async (e) => {
+  const un = e.target.closest('[data-unpin]');
+  if (un) { e.stopPropagation(); const k = un.dataset.unpin; return setPins(currentPins().filter((x) => x !== k)); }
+  const ah = e.target.closest('[data-addhome]');
+  if (ah) return openHomeMenu(ah);
+  const ov = e.target.closest('[data-open-view]');
+  if (ov && !e.target.closest('[data-open-folder]')) return go({ view: ov.dataset.openView });
+  if (e.target.closest('[data-open-todo]')) return go({ view: 'all', todo: true });
+  if (e.target.closest('[data-open-star]')) return go({ view: 'all', star: true });
+  const nf = e.target.closest('[data-newfolder]');
+  if (nf) {
+    if (nf.querySelector('input')) return;
+    const parent = st.folder || '', tab = st.folder ? '' : (TYPES[st.view] ? st.view : '');
+    nf.querySelector('.fbody').innerHTML = `<input class="field nf-in" placeholder="Folder name" aria-label="New folder name">`;
+    const inp = nf.querySelector('input');
+    inp.focus();
+    let done = false;
+    const finish = async (ok) => { if (done) return; done = true; const name = inp.value.trim(); if (ok && name) { const f = await addFolder(name, parent, tab); if (f) toast(`Made ${f.name}`); } else renderGrid(); };
+    inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') { ev.stopPropagation(); finish(false); } });
+    inp.addEventListener('blur', () => finish(true));
+    return;
+  }
   const of = e.target.closest('[data-open-folder]');
-  if (of) { e.stopPropagation(); return go({ view: 'all', folder: of.dataset.openFolder }); }
+  if (of) { e.stopPropagation(); return go({ view: tabOf(fById(of.dataset.openFolder)) || 'all', folder: of.dataset.openFolder }); }
   const os = e.target.closest('[data-open-shots]');
   if (os) { e.stopPropagation(); go({ view: 'shots' }); if (os.dataset.shotTag) { st.tag = os.dataset.shotTag; renderAll(); } return; }
   if (e.target.closest('[data-seed]')) {
@@ -1701,7 +1822,7 @@ function refile(id) {
 grid.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   const t = e.target;
-  if (t.dataset.openFolder) return go({ view: 'all', folder: t.dataset.openFolder });
+  if (t.dataset.openFolder) return go({ view: tabOf(fById(t.dataset.openFolder)) || 'all', folder: t.dataset.openFolder });
   if (t.dataset.openShots) return go({ view: 'shots' });
   if (t.classList.contains('card') || t.classList.contains('shot')) openDetail(t.dataset.id);
 });
@@ -1923,6 +2044,7 @@ async function boot() {
   let s;
   try { s = await api('/api/session'); } catch { $('#grid').innerHTML = '<div class="empty"><b>Can’t reach the server</b>Check your connection and refresh.</div>'; return; }
   cfg = s;
+  try { homePins = (await api('/api/settings')).settings.home; } catch {}
   document.body.classList.toggle('readonly', !canEdit());
   if (s.locked && !s.canEdit) {
     // A saved password that no longer works (e.g. it was changed) asks again

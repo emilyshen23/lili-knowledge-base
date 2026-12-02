@@ -7,8 +7,11 @@ export const POST = route(async (request) => {
   const p = cleanFolderPatch(await readJson(request));
   if (!p.name) return fail('A folder needs a name');
   const db = await store();
-  if (p.parent && !(await db.get('folders', p.parent))) p.parent = '';
-  const folder = await db.insert('folders', { name: p.name, parent: p.parent || '', order: p.order ?? Date.now() });
+  const parent = p.parent ? await db.get('folders', p.parent) : null;
+  if (p.parent && !parent) p.parent = '';
+  // Subfolders live in the same library tab as their parent
+  const tab = parent ? parent.tab || '' : p.tab || '';
+  const folder = await db.insert('folders', { name: p.name, parent: p.parent || '', order: p.order ?? Date.now(), tab });
   return json({ folder }, 201);
 });
 
