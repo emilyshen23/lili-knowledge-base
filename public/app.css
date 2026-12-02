@@ -481,3 +481,23 @@ html.orb-on .img-handle { cursor: nwse-resize !important; }
 /* Let the image toolbar sit above the editor's edge */
 .rte { overflow: visible; }
 .rte-bar { border-radius: 10px 10px 0 0; }
+
+/* Images in the note editor carry their own handles (replaces the old floating overlay) */
+.img-tools { display: none !important; }
+.img-wrap { display: block; position: relative; width: fit-content; max-width: 100%; margin: 8px 0; user-select: none; -webkit-user-select: none; }
+.img-wrap .nimg { margin: 0; transition: outline-color .15s; outline: 2px solid transparent; outline-offset: 2px; }
+.img-wrap:hover .nimg { outline-color: var(--line2); }
+.img-wrap.sel .nimg, .img-wrap.resizing .nimg { outline-color: var(--lime); }
+.img-h { position: absolute; top: 50%; width: 8px; height: 40px; margin-top: -20px; border-radius: 6px; background: var(--lime); box-shadow: 0 0 0 2px #0e0e0e; opacity: 0; transition: opacity .15s ease, transform .15s ease; cursor: ew-resize !important; touch-action: none; z-index: 2; }
+.img-h::before { content: ''; position: absolute; inset: -10px -12px; } /* a bigger, easier grab area */
+.img-h.l { left: -4px; }
+.img-h.r { right: -4px; }
+.img-wrap:hover .img-h, .img-wrap.sel .img-h, .img-wrap.resizing .img-h { opacity: 1; }
+.img-h:hover, .img-wrap.resizing .img-h { transform: scaleY(1.15); }
+.img-wrap.resizing, .img-wrap.resizing * { cursor: ew-resize !important; }
+.img-wrap .img-bar { display: none; position: absolute; left: 0; top: calc(100% + 8px); z-index: 3; }
+.img-wrap.sel .img-bar { display: flex; animation: fade-in .12s ease-out; }
+html.orb-on .img-wrap, html.orb-on .img-wrap * { cursor: default !important; }
+html.orb-on .img-wrap .img-h, html.orb-on .img-wrap .img-h::before { cursor: ew-resize !important; }
+html.orb-on .img-wrap .img-bar button { cursor: pointer !important; }
+li > .img-wrap { margin: 6px 0; }

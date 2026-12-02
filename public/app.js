@@ -559,7 +559,7 @@ function openAdd(o = {}) {
     if (d) {
       $('#aTitle').value = d.title || ''; $('#aLinks').value = d.links || '';
       // The draft is our own markdown-rendered HTML; run it through the same cleaner as a paste
-      $('#aText').innerHTML = d.html ? md(rteMd(new DOMParser().parseFromString(d.html, 'text/html').body)) : '';
+      $('#aText').innerHTML = d.html ? rteHtml(rteMd(new DOMParser().parseFromString(d.html, 'text/html').body)) : '';
       rteEmpty($('#aText'));
       if (d.type) addPick.type = d.type;
       if (d.folder !== undefined && (d.folder === '' || d.folder === 'auto' || fById(d.folder))) addPick.folder = d.folder;
@@ -693,10 +693,10 @@ function md(src) {
    Markdown shortcuts work too: "# ", "## ", "### ", "- ", "1. " and "--- " at the start of a line. */
 function rteBar() {
   const b = (cmd, label, tip) => `<button type="button" class="rte-btn" data-rte="${cmd}" title="${tip}" aria-label="${tip}">${label}</button>`;
-  return `<div class="rte-bar" role="toolbar" aria-label="Formatting">${b('h2', 'H1', 'Big heading')}${b('h3', 'H2', 'Heading')}${b('h4', 'H3', 'Small heading')}${b('p', 'Text', 'Normal text')}<span class="rte-sep"></span>${b('bold', '<b>B</b>', 'Bold (⌘B)')}${b('ul', I('list'), 'Bulleted list')}${b('ol', '<span class="rte-num">1.</span>', 'Numbered list')}${b('hr', I('hr'), 'Divider')}</div>`;
+  return `<div class="rte-bar" role="toolbar" aria-label="Formatting">${b('h2', 'H1', 'Big heading')}${b('h3', 'H2', 'Heading')}${b('h4', 'H3', 'Small heading')}${b('p', 'Body', 'Body text')}<span class="rte-sep"></span>${b('bold', '<b>B</b>', 'Bold (⌘B)')}${b('ul', I('list'), 'Bulleted list')}${b('ol', '<span class="rte-num">1.</span>', 'Numbered list')}${b('hr', I('hr'), 'Divider')}</div>`;
 }
 function rteArea(id, mdText, placeholder) {
-  return `<div class="rte-area" id="${id}" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true" data-placeholder="${esc(placeholder)}">${mdText ? md(mdText) : ''}</div>`;
+  return `<div class="rte-area" id="${id}" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true" data-placeholder="${esc(placeholder)}">${mdText ? rteHtml(mdText) : ''}</div>`;
 }
 function rteEmpty(area) { area.classList.toggle('is-empty', !area.textContent.trim() && !area.querySelector('hr,li,img')); }
 function rteState(area) {
@@ -740,7 +740,7 @@ function rteMd(root, pasted = false) {
     if (c.nodeType !== 1) return '';
     const t = c.tagName;
     if (t === 'BR') return '\n';
-    if (t === 'UL' || t === 'OL' || t === 'INPUT' || t === 'STYLE' || t === 'SCRIPT') return '';
+    if (t === 'UL' || t === 'OL' || t === 'INPUT' || t === 'STYLE' || t === 'SCRIPT' || (c.dataset && c.dataset.ui)) return '';
     if (t === 'IMG') {
       const src = c.getAttribute('src') || '';
       if (!/^(https:\/\/|\/)/.test(src)) return '';
@@ -813,6 +813,8 @@ function rteShortcut(e, area) {
   e.preventDefault();
   const r = document.createRange(); r.setStart(node, 0); r.setEnd(node, s.anchorOffset);
   s.removeAllRanges(); s.addRange(r); document.execCommand('delete');
+  // Lists can't live inside a heading: turn the line into body text first
+  if ((cmd === 'ul' || cmd === 'ol') && /^H[2-4]$/.test(blk.tagName)) document.execCommand('formatBlock', false, 'p');
   rteRun(area, cmd);
 }
 document.addEventListener('mousedown', (e) => {
@@ -824,8 +826,15 @@ document.addEventListener('mousedown', (e) => {
 });
 document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-rte]'); if (b && e.detail === 0) rteRun(b.closest('.rte').querySelector('.rte-area'), b.dataset.rte); });
 /* ---------- images inside notes ----------
-   Drop or paste images into a note: they show at once and upload in the background.
-   Click one to resize it: drag the corner, or pick Small / Medium / Large / Full. */
+   Drop or paste images into a note: they appear where you drop them (inside a bullet
+   if you drop on one) and upload in the background. Each image carries its own
+   handles: hover to see them, drag either side to resize, or click for sizes. */
+const IMG_SIZES = [['S', 0.25], ['M', 0.5], ['L', 0.75], ['Full', 1]];
+function imgWrap(img) {
+  return `<span class="img-wrap" contenteditable="false">${img}<span class="img-h l" data-ui="1" title="Drag to resize"></span><span class="img-h r" data-ui="1" title="Drag to resize"></span><span class="img-bar" data-ui="1">${IMG_SIZES.map(([l, f]) => `<button type="button" data-imgw="${f}">${l}</button>`).join('')}<button type="button" data-imgdel title="Remove image">${I('trash')}</button></span></span>`;
+}
+// md() output for the editor: every image gets its handles
+const rteHtml = (mdText) => md(mdText).replace(/<img class="nimg"[^>]*>/g, imgWrap);
 async function rteAddImages(area, files, range) {
   const imgs = files.filter((f) => f.type.startsWith('image/'));
   if (!imgs.length) return;
@@ -834,8 +843,15 @@ async function rteAddImages(area, files, range) {
   if (range) { sel.removeAllRanges(); sel.addRange(range); }
   for (const f of imgs) {
     const tmp = URL.createObjectURL(f), id = 'up' + Math.random().toString(36).slice(2);
-    const w = Math.min(480, Math.round(area.clientWidth * 0.7));
-    document.execCommand('insertHTML', false, `<img class="nimg" src="${tmp}" alt="" data-up="${id}" style="width:${w}px" draggable="false"><br>`);
+    const host = (sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement)) || area;
+    const room = (host.closest('li,p,div,h2,h3,h4') || area).clientWidth || area.clientWidth;
+    const w = Math.round(Math.min(480, room * 0.7));
+    // Insert the framed image directly (the browser's insertHTML strips the frame)
+    const tpl = document.createElement('template');
+    tpl.innerHTML = imgWrap(`<img class="nimg" src="${tmp}" alt="" data-up="${id}" style="width:${w}px" draggable="false">`);
+    const node = tpl.content.firstElementChild, r = sel.rangeCount ? sel.getRangeAt(0) : null;
+    if (r && area.contains(r.startContainer)) { r.deleteContents(); r.insertNode(node); } else area.appendChild(node);
+    const after = document.createRange(); after.setStartAfter(node); after.collapse(true); sel.removeAllRanges(); sel.addRange(after);
     area.dataset.dirty = '1'; rteEmpty(area);
     try {
       const url = await upload(await shrinkImage(f), f.name || 'image');
@@ -843,7 +859,7 @@ async function rteAddImages(area, files, range) {
       if (el) { el.src = url; el.removeAttribute('data-up'); }
     } catch (e) {
       const el = area.querySelector(`[data-up="${id}"]`);
-      if (el) el.remove();
+      if (el) el.closest('.img-wrap').remove();
       toast(e.message || 'Couldn’t upload that image');
     }
     URL.revokeObjectURL(tmp);
@@ -851,6 +867,29 @@ async function rteAddImages(area, files, range) {
   }
 }
 const rteUploading = (area) => !!(area && area.querySelector('img[data-up]'));
+// Give any bare image (e.g. from a pasted doc) its frame and handles; drop stray handle bits
+function rteWrapImgs(area) {
+  area.querySelectorAll('[data-ui]').forEach((el) => { if (!el.closest('.img-wrap')) el.remove(); });
+  area.querySelectorAll('img').forEach((img) => {
+    if (img.closest('.img-wrap')) return;
+    img.classList.add('nimg'); img.draggable = false;
+    const tpl = document.createElement('template'); tpl.innerHTML = imgWrap('');
+    const wrap = tpl.content.firstElementChild;
+    img.replaceWith(wrap); wrap.prepend(img);
+  });
+}
+// Where a drop lands: inside the bullet under the pointer (after its text, before any
+// sub-bullets), otherwise exactly where the pointer is
+function dropRange(area, x, y) {
+  const el = document.elementFromPoint(x, y), li = el && el.closest('li');
+  if (li && area.contains(li)) {
+    const r = document.createRange(), sub = li.querySelector(':scope > ul, :scope > ol');
+    if (sub) r.setStartBefore(sub); else { r.selectNodeContents(li); r.collapse(false); }
+    r.collapse(true);
+    return r;
+  }
+  return document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null;
+}
 document.addEventListener('drop', (e) => {
   const a = e.target.closest && e.target.closest('.rte-area');
   if (!a) return;
@@ -858,8 +897,7 @@ document.addEventListener('drop', (e) => {
   if (!files.length) return;
   e.preventDefault(); e.stopImmediatePropagation();
   dragDepth = 0; $('#dropov').classList.remove('on');
-  const r = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null;
-  rteAddImages(a, files, r);
+  rteAddImages(a, files, dropRange(a, e.clientX, e.clientY));
 }, true);
 document.addEventListener('paste', (e) => {
   const a = e.target.closest && e.target.closest('.rte-area');
@@ -869,56 +907,91 @@ document.addEventListener('paste', (e) => {
   e.preventDefault(); e.stopImmediatePropagation();
   rteAddImages(a, files);
 }, true);
-// Resize: a corner handle plus size presets, drawn over the selected image
-let rteImg = null;
-function rteImgUi() {
-  document.querySelectorAll('.img-tools').forEach((x) => x.remove());
-  if (!rteImg || !document.contains(rteImg)) { rteImg = null; return; }
-  const wrap = rteImg.closest('.rte'), area = rteImg.closest('.rte-area');
-  const wr = wrap.getBoundingClientRect(), ir = rteImg.getBoundingClientRect();
-  const ui = document.createElement('div');
-  ui.className = 'img-tools';
-  ui.contentEditable = 'false';
-  ui.innerHTML = `<div class="img-frame"></div><div class="img-handle" title="Drag to resize"></div><div class="img-bar">${[['S', 0.25], ['M', 0.5], ['L', 0.75], ['Full', 1]].map(([l, f]) => `<button type="button" data-imgw="${f}">${l}</button>`).join('')}<button type="button" data-imgdel title="Remove image">${I('trash')}</button></div>`;
-  ui.style.cssText = `left:${ir.left - wr.left}px;top:${ir.top - wr.top}px;width:${ir.width}px;height:${ir.height}px`;
-  wrap.appendChild(ui);
-  area.addEventListener('scroll', () => { rteImg = null; rteImgUi(); }, { once: true });
-}
-function rteSetWidth(px) {
-  const area = rteImg.closest('.rte-area'), max = area.clientWidth - 28;
-  rteImg.style.width = Math.round(Math.max(60, Math.min(max, px))) + 'px';
+const imgChanged = (wrap) => { const a = wrap.closest('.rte-area'); if (a) { a.dataset.dirty = '1'; a.dispatchEvent(new Event('input', { bubbles: true })); } };
+const imgRoom = (wrap) => Math.max(80, (wrap.parentElement || wrap).clientWidth - 4);
+function selectImg(wrap) { document.querySelectorAll('.img-wrap.sel').forEach((w) => w !== wrap && w.classList.remove('sel')); if (wrap) wrap.classList.add('sel'); }
+document.addEventListener('mousedown', (e) => {
+  const wrap = e.target.closest && e.target.closest('.rte-area .img-wrap');
+  if (wrap && !e.target.closest('[data-ui]')) { e.preventDefault(); selectImg(wrap); return; }
+  if (!(e.target.closest && e.target.closest('.img-wrap'))) selectImg(null);
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('.img-wrap [data-imgw], .img-wrap [data-imgdel]');
+  if (!b) return;
+  e.preventDefault();
+  const wrap = b.closest('.img-wrap'), img = wrap.querySelector('img');
+  if (b.dataset.imgdel !== undefined) { const a = wrap.closest('.rte-area'); wrap.remove(); if (a) { a.dataset.dirty = '1'; a.dispatchEvent(new Event('input', { bubbles: true })); } return; }
+  img.style.width = Math.round(imgRoom(wrap) * +b.dataset.imgw) + 'px';
+  imgChanged(wrap);
+});
+// Drag either side; the image keeps its shape and follows the pointer smoothly
+document.addEventListener('pointerdown', (e) => {
+  const h = e.target.closest && e.target.closest('.img-wrap .img-h');
+  if (!h) return;
+  e.preventDefault(); e.stopPropagation();
+  const wrap = h.closest('.img-wrap'), img = wrap.querySelector('img'), left = h.classList.contains('l');
+  selectImg(wrap); wrap.classList.add('resizing');
+  const x0 = e.clientX, w0 = img.getBoundingClientRect().width, max = imgRoom(wrap);
+  h.setPointerCapture(e.pointerId);
+  const move = (ev) => { const dx = ev.clientX - x0; img.style.width = Math.round(Math.max(60, Math.min(max, w0 + (left ? -dx : dx)))) + 'px'; };
+  const up = () => { h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); wrap.classList.remove('resizing'); imgChanged(wrap); };
+  h.addEventListener('pointermove', move);
+  h.addEventListener('pointerup', up);
+  h.addEventListener('pointercancel', up);
+}, true);
+document.addEventListener('keydown', (e) => {
+  const wrap = document.querySelector('.rte-area .img-wrap.sel');
+  if (!wrap || !(e.key === 'Backspace' || e.key === 'Delete')) return;
+  if (!(document.activeElement && document.activeElement.contains(wrap))) return;
+  e.preventDefault(); e.stopPropagation();
+  const a = wrap.closest('.rte-area'); wrap.remove();
+  if (a) { a.dataset.dirty = '1'; a.dispatchEvent(new Event('input', { bubbles: true })); }
+}, true);
+
+// Enter on a heading starts another heading of the same size; Enter on an empty
+// heading turns it into body text so you can get out
+function rteHeadingEnter(e, area) {
+  if (e.key !== 'Enter' || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return false;
+  const s = getSelection();
+  if (!s.rangeCount) return false;
+  const el = s.anchorNode && (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement);
+  const h = el && el.closest('h2,h3,h4');
+  if (!h || !area.contains(h)) return false;
+  e.preventDefault();
+  const tag = h.tagName.toLowerCase();
+  if (!h.textContent.trim()) document.execCommand('formatBlock', false, 'p');
+  else { document.execCommand('insertParagraph'); document.execCommand('formatBlock', false, tag); }
   area.dataset.dirty = '1';
   area.dispatchEvent(new Event('input', { bubbles: true }));
+  rteState(area);
+  return true;
 }
-document.addEventListener('click', (e) => {
-  const img = e.target.closest && e.target.closest('.rte-area img');
-  if (img) { rteImg = img; return rteImgUi(); }
-  const b = e.target.closest && e.target.closest('[data-imgw], [data-imgdel]');
-  if (b && rteImg) {
+// Bullets like Google Docs: Enter = new bullet; Enter on an empty bullet moves it up a
+// level (or ends the list); Backspace at the start of a sub-bullet moves it up a level
+function rteListKeys(e, area) {
+  if ((e.key !== 'Enter' && e.key !== 'Backspace') || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return false;
+  const s = getSelection();
+  if (!s.rangeCount || !s.isCollapsed) return false;
+  const node = s.anchorNode, el = node && (node.nodeType === 1 ? node : node.parentElement);
+  const li = el && el.closest('li');
+  if (!li || !area.contains(li)) return false;
+  const list = li.parentElement, nested = !!(list && list.parentElement && /^(LI|UL|OL)$/.test(list.parentElement.tagName) && area.contains(list.parentElement));
+  const own = [...li.childNodes].filter((n) => !(n.nodeType === 1 && /^(UL|OL)$/.test(n.tagName)));
+  const empty = !own.some((n) => (n.textContent || '').trim() || (n.nodeType === 1 && n.querySelector && (n.matches('img,.img-wrap') || n.querySelector('img'))));
+  if (e.key === 'Enter' && empty) {
     e.preventDefault();
-    if (b.dataset.imgw) rteSetWidth((rteImg.closest('.rte-area').clientWidth - 28) * +b.dataset.imgw);
-    else { const area = rteImg.closest('.rte-area'); rteImg.remove(); rteImg = null; area.dataset.dirty = '1'; area.dispatchEvent(new Event('input', { bubbles: true })); }
-    return rteImgUi();
-  }
-  if (rteImg && !(e.target.closest && e.target.closest('.img-tools'))) { rteImg = null; rteImgUi(); }
-});
-document.addEventListener('pointerdown', (e) => {
-  const h = e.target.closest && e.target.closest('.img-handle');
-  if (!h || !rteImg) return;
-  e.preventDefault();
-  const x0 = e.clientX, w0 = rteImg.getBoundingClientRect().width;
-  const move = (ev) => { rteSetWidth(w0 + ev.clientX - x0); rteImgUi(); };
-  const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
-  addEventListener('pointermove', move);
-  addEventListener('pointerup', up);
-});
-document.addEventListener('keydown', (e) => {
-  if (!rteImg || !(e.key === 'Backspace' || e.key === 'Delete') || !document.contains(rteImg)) return;
-  const area = rteImg.closest('.rte-area');
-  if (document.activeElement !== area) return;
-  e.preventDefault(); rteImg.remove(); rteImg = null; rteImgUi();
-  area.dataset.dirty = '1'; area.dispatchEvent(new Event('input', { bubbles: true }));
-});
+    if (nested) document.execCommand('outdent');
+    else document.execCommand(list.tagName === 'OL' ? 'insertOrderedList' : 'insertUnorderedList');
+  } else if (e.key === 'Backspace' && nested) {
+    const r = document.createRange(); r.setStart(li, 0); r.setEnd(s.anchorNode, s.anchorOffset);
+    if (r.toString() !== '' || r.cloneContents().querySelector('img')) return false;
+    e.preventDefault();
+    document.execCommand('outdent');
+  } else return false;
+  area.dataset.dirty = '1';
+  area.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}
 
 // Tab / Shift+Tab: nest a bullet, or indent a line (up to 6 levels)
 function rteIndent(e, area) {
@@ -948,7 +1021,7 @@ function rteSeed(area) {
   const s = getSelection(); s.removeAllRanges(); s.addRange(r);
 }
 try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch {}
-document.addEventListener('keydown', (e) => { const a = e.target.closest && e.target.closest('.rte-area'); if (!a) return; if (rteIndent(e, a)) return; rteShortcut(e, a); }, true);
+document.addEventListener('keydown', (e) => { const a = e.target.closest && e.target.closest('.rte-area'); if (!a) return; if (rteIndent(e, a) || rteListKeys(e, a) || rteHeadingEnter(e, a)) return; rteShortcut(e, a); }, true);
 document.addEventListener('beforeinput', (e) => { const a = e.target.closest && e.target.closest('.rte-area'); if (a) rteSeed(a); }, true);
 document.addEventListener('focusin', (e) => { const a = e.target.closest && e.target.closest('.rte-area'); if (a) { rteSeed(a); rteState(a); } });
 document.addEventListener('input', (e) => {
@@ -966,7 +1039,8 @@ document.addEventListener('paste', (e) => {
   e.preventDefault(); e.stopImmediatePropagation();
   const html = e.clipboardData.getData('text/html'), text = e.clipboardData.getData('text/plain');
   const mdText = html ? rteMd(new DOMParser().parseFromString(html, 'text/html').body, true) : text;
-  document.execCommand('insertHTML', false, md(mdText) || esc(text));
+  document.execCommand('insertHTML', false, rteHtml(mdText) || esc(text));
+  rteWrapImgs(a);
   a.dataset.dirty = '1'; rteEmpty(a);
 }, true);
 
