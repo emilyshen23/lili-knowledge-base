@@ -552,3 +552,15 @@ body.readonly .drawer :is(input, textarea, select):disabled { opacity: 1; color:
 body.readonly #dBody .md { cursor: auto; }
 html.orb-on body.readonly #dBody .md, html.orb-on body.readonly #dBody .md * { cursor: none !important; }
 body.readonly .grp [data-act="newfolder"], body.readonly .fcard .hint { display: none !important; }
+
+/* Item panel: details fold away under the note */
+.dmeta { border: 1px solid var(--line); border-radius: 12px; background: #131313; }
+.dmeta > summary { display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; list-style: none; font: 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); border-radius: 12px; transition: background-color .15s, color .15s; }
+.dmeta > summary::-webkit-details-marker { display: none; }
+.dmeta > summary:hover { background: #181818; color: var(--ink); }
+.dmeta-peek { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; letter-spacing: 0; font: 12.5px var(--sans); color: var(--faint); }
+.dmeta-chev { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; transform: rotate(90deg); transition: transform .2s cubic-bezier(.23, 1, .32, 1); }
+.dmeta[open] .dmeta-chev { transform: rotate(-90deg); }
+.dmeta-body { display: grid; gap: 14px; padding: 4px 14px 16px; animation: rise-in .22s cubic-bezier(.23, 1, .32, 1); }
+html.orb-on .dmeta > summary { cursor: none !important; }
+@media (prefers-reduced-motion: reduce) { .dmeta-body { animation: none; } .dmeta-chev { transition: none; } }

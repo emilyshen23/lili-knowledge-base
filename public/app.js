@@ -1139,6 +1139,13 @@ document.addEventListener('paste', (e) => {
   a.dataset.dirty = '1'; rteEmpty(a);
 }, true);
 
+// Item details (folder, type, tags…) fold away so the note is in view; remembered per browser
+let detailsOpen = (() => { try { return localStorage.getItem('library.detailsOpen') === '1'; } catch { return false; } })();
+document.addEventListener('toggle', (e) => {
+  if (!e.target.classList || !e.target.classList.contains('dmeta')) return;
+  detailsOpen = e.target.open;
+  try { localStorage.setItem('library.detailsOpen', detailsOpen ? '1' : '0'); } catch {}
+}, true);
 let bodyEnter = false; // fade the saved note in once, right after Save / Cancel
 // Full-screen panel (remembered on this browser) and full-screen doc editing
 let dFull = (() => { try { return localStorage.getItem('library.panelFull') === '1'; } catch { return false; } })();
@@ -1175,6 +1182,9 @@ function renderDetail() {
   <input class="dtitle" id="dTitle" value="${esc(it.title || '')}" placeholder="Untitled" aria-label="Title">
   <div class="mrow"><div class="seg"><button data-ds="vetted" class="${v ? 'on' : ''}">Vetted</button><button data-ds="review" class="${v ? '' : 'on'}">To review</button></div><button class="btn ${it.star ? 'starred' : ''}" data-d="star">${it.star ? '★ Try soon' : '☆ Try soon'}</button><span class="sp"></span>${it.url ? `<button class="btn" data-d="shot">${I('camera')}New screenshot</button>` : ''}<label class="btn">Add media<input type="file" id="dFiles" multiple accept="image/*,video/*" hidden></label></div>
   ${gal ? `<div class="gal">${gal}</div>` : ''}
+  <div class="lbl">Notes and content<button class="link" data-d="edit">${it.body ? 'Edit' : 'Add'}</button></div>
+  <div id="dBody" class="${bodyEnter ? 'enter' : ''}">${it.body ? `<div class="md">${md(it.body)}</div>` : '<p class="meta">None</p>'}</div>
+  <details class="dmeta" ${detailsOpen ? 'open' : ''}><summary><span>Details</span><span class="dmeta-peek">${esc([fById(it.folder) ? fById(it.folder).name : '', TYPE1[it.type] || '', (it.tags || []).length ? `${it.tags.length} tag${it.tags.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · '))}</span>${I('chev', 'dmeta-chev')}</summary><div class="dmeta-body">
   <div class="two"><label class="f">Folder<select class="sel-in" id="dFolder">${folderOpts(it.folder || '', '<option value="">No folder</option>')}</select></label><label class="f">Type<select class="sel-in" id="dType">${Object.keys(TYPES).map((t) => `<option value="${t}" ${t === it.type ? 'selected' : ''}>${TYPE1[t]}</option>`).join('')}</select></label></div>
   <div class="two"><label class="f">Collection<input class="field" id="dPat" list="patList" value="${esc(it.pattern || '')}" placeholder="e.g. Success screens"><datalist id="patList">${pats.map((p) => `<option value="${esc(p)}">`).join('')}</datalist></label><label class="f">Link<input class="field" id="dUrl" value="${esc(it.url || '')}" placeholder="https://"></label></div>
   <div class="lbl">Discipline</div><div class="chips">${DISC.map((d) => `<button class="chip ${(it.disciplines || []).includes(d) ? 'on' : ''}" data-dd="${d}">${LBL(d)}</button>`).join('')}</div>
@@ -1182,8 +1192,7 @@ function renderDetail() {
   <label class="f">Summary<textarea class="field" id="dSum" rows="3">${esc(it.summary || '')}</textarea></label>
   <label class="f">Tags<input class="field" id="dTags" value="${esc((it.tags || []).join(', '))}" placeholder="comma, separated"></label>
   ${it.alt ? `<label class="f">Text in image<textarea class="field" rows="2" readonly>${esc(it.alt)}</textarea></label>` : ''}
-  <div class="lbl">Notes and content<button class="link" data-d="edit">${it.body ? 'Edit' : 'Add'}</button></div>
-  <div id="dBody" class="${bodyEnter ? 'enter' : ''}">${it.body ? `<div class="md">${md(it.body)}</div>` : '<p class="meta">None</p>'}</div>
+  </div></details>
   <p class="meta">Added ${ago(it.createdAt)}${it.source ? ' · ' + esc(it.source) : ''}</p>`;
   bodyEnter = false;
   if (!canEdit()) dr.querySelectorAll('input, textarea, select').forEach((el) => { el.disabled = true; });
