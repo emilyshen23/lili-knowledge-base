@@ -24,7 +24,7 @@
         <div class="seg" id="stSeg" role="group" aria-label="Review status"><button data-s="any" class="on">All</button><button data-s="vetted">Vetted</button><button data-s="review">To review</button></div>
         <button class="btn" id="tagBtn"><svg viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><path d="M7.5 7.5h.01"/></svg>Tags</button>
         <select class="sel-in" id="sort" aria-label="Sort"><option value="new">Newest</option><option value="old">Oldest</option><option value="az">A–Z</option></select>
-        <label class="search"><svg viewBox="0 0 24 24"><path d="M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4"/></svg><input id="q" type="search" placeholder="Search" aria-label="Search"><span class="kbd">/</span></label>
+        <label class="search"><svg viewBox="0 0 24 24"><path d="M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4"/></svg><input id="q" type="search" placeholder="Search" aria-label="Search"><button type="button" class="sclear" id="qClear" aria-label="Clear search" title="Clear (Esc)" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><span class="kbd" id="qKbd">/</span></label>
         <button class="btn primary add-btn" id="addBtn" aria-label="Add to library" title="Add (⌘K), or drop a link anywhere"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add</button>
       </div>
     </div>
@@ -48,10 +48,33 @@
       <button type="button" class="switch" id="aVet" role="switch" aria-checked="false"><span class="track"><span class="knob"></span></span>Vetted</button>
       <button type="button" class="switch star" id="aStar" role="switch" aria-checked="false"><span class="track"><span class="knob"></span></span>★ Try soon</button>
     </div></div>
-    <div class="mfoot"><p class="hint" id="aHint"></p><button class="btn primary" id="aSave">Save <span class="kbd">⌘↵</span></button></div>
+    <div class="mfoot"><p class="hint" id="aHint"></p><span class="draft-note" id="aDraftNote" aria-live="polite"></span><button class="btn primary" id="aSave">Save <span class="kbd">⌘↵</span></button></div>
   </div>
 </div>
 
+<div class="confirm" id="aConfirm" hidden>
+  <div class="confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="aConfirmH" aria-describedby="aConfirmP">
+    <h3 id="aConfirmH">Close Quick add?</h3>
+    <p id="aConfirmP">You haven’t saved this yet. Your draft is kept, so opening Quick add again brings it back.</p>
+    <div class="confirm-acts"><button class="btn danger-text" data-conf="discard">Discard</button><span class="sp"></span><button class="btn" data-conf="close">Close, keep draft</button><button class="btn primary" data-conf="keep">Keep editing</button></div>
+  </div>
+</div>
+<div class="confirm" id="keys" hidden>
+  <div class="confirm-card keys-card" role="dialog" aria-modal="true" aria-labelledby="keysH">
+    <div class="mhead"><h3 id="keysH">Keyboard shortcuts</h3><button class="xbtn" data-keys-close aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <dl class="keys-list">
+      <div><dt>New item</dt><dd><span class="kbd">N</span> or <span class="kbd">⌘K</span></dd></div>
+      <div><dt>Search</dt><dd><span class="kbd">/</span></dd></div>
+      <div><dt>Next / previous item</dt><dd><span class="kbd">J</span> <span class="kbd">K</span> or <span class="kbd">↓</span> <span class="kbd">↑</span></dd></div>
+      <div><dt>Open an item’s link</dt><dd><span class="kbd">⌘</span> click a card, or <span class="kbd">O</span></dd></div>
+      <div><dt>Copy an item’s link</dt><dd><span class="kbd">C</span></dd></div>
+      <div><dt>Save in Quick add</dt><dd><span class="kbd">⌘↵</span></dd></div>
+      <div><dt>Bold in notes</dt><dd><span class="kbd">⌘B</span></dd></div>
+      <div><dt>Close</dt><dd><span class="kbd">Esc</span></dd></div>
+      <div><dt>This list</dt><dd><span class="kbd">?</span></dd></div>
+    </dl>
+  </div>
+</div>
 <aside class="drawer" id="drawer" aria-label="Item details"></aside>
 <div class="pop" id="pop"></div>
 <div class="bulk" id="bulk" role="toolbar" aria-label="Selected items">

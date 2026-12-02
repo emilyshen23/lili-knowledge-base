@@ -380,3 +380,62 @@ html.orb-on input[type=checkbox], html.orb-on input[type=file] { cursor: none !i
 .rte-area li { margin: 2px 0; }
 .rte-area b, .rte-area strong { color: #fff; }
 .rte-area code { background: #1e1e1e; padding: 1px 5px; border-radius: 4px; font: 12.5px var(--mono); }
+
+/* The custom orb cursor hides the system cursor; the note editor needs the text cursor back */
+html.orb-on [contenteditable], html.orb-on [contenteditable] * { cursor: text !important; }
+/* Indented lines (Tab in the editor, 2 spaces in saved notes) */
+[data-indent="1"] { margin-left: 24px !important; }
+[data-indent="2"] { margin-left: 48px !important; }
+[data-indent="3"] { margin-left: 72px !important; }
+[data-indent="4"] { margin-left: 96px !important; }
+[data-indent="5"] { margin-left: 120px !important; }
+[data-indent="6"] { margin-left: 144px !important; }
+.rte-area ul ul, .rte-area ol ol, .rte-area ul ol, .rte-area ol ul, .md ul ul, .md ol ol, .md ul ol, .md ol ul { margin: 2px 0; }
+
+/* Toast with an action (Undo) */
+.toast.has-act { display: flex; align-items: center; gap: 14px; pointer-events: auto; padding: 7px 8px 7px 14px; }
+.toast-act { padding: 4px 10px; border-radius: 6px; background: rgba(0, 0, 0, .08); color: inherit; font-weight: 600; font-size: 13px; }
+.toast-act:hover { background: rgba(0, 0, 0, .16); }
+
+/* Search: clear button replaces the / hint once you type */
+.sclear { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 5px; color: var(--mute); flex: none; }
+.sclear:hover { background: #222; color: var(--ink); }
+.sclear svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.sclear[hidden], #qKbd[hidden] { display: none; }
+.search input::-webkit-search-cancel-button { display: none; }
+
+/* Item panel: previous / next */
+.dacts .xbtn svg { stroke-linejoin: round; }
+.dsep { width: 1px; height: 20px; margin: 0 2px; background: var(--line2); align-self: center; }
+
+/* Quick add: draft status */
+.draft-note { font-size: 12px; color: var(--faint); margin-left: auto; margin-right: 10px; white-space: nowrap; }
+.draft-note .link { font-size: 12px; color: var(--mute); text-decoration: underline; text-underline-offset: 2px; }
+.mfoot .hint { flex: 1; }
+
+/* Are-you-sure and shortcuts dialogs */
+.confirm { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .5); }
+.confirm[hidden] { display: none; }
+.confirm-card { width: min(420px, 100%); background: #161616; border: 1px solid var(--line2); border-radius: 14px; padding: 18px; display: grid; gap: 10px; box-shadow: 0 24px 64px rgba(0, 0, 0, .6); animation: pop-in .16s cubic-bezier(.23, 1, .32, 1); }
+.confirm-card h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.confirm-card p { margin: 0; color: var(--mute); font-size: 13.5px; line-height: 1.5; }
+.confirm-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+.confirm-acts .sp { flex: 1; }
+.btn.danger-text { color: var(--bad); }
+.keys-card { width: min(460px, 100%); }
+.keys-list { margin: 0; display: grid; gap: 2px; }
+.keys-list div { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+.keys-list dt { color: var(--ink); }
+.keys-list dd { margin: 0; color: var(--faint); font-size: 12px; display: flex; gap: 4px; align-items: center; }
+@keyframes pop-in { from { opacity: 0; transform: scale(.97) translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .confirm-card { animation: none; } }
+/* Bullets like Google Docs: filled dot, then hollow circle, then filled square, then repeat */
+:is(.rte-area, .md, .doc) ul { list-style-type: disc; }
+:is(.rte-area, .md, .doc) ul ul { list-style-type: circle; }
+:is(.rte-area, .md, .doc) ul ul ul { list-style-type: square; }
+:is(.rte-area, .md, .doc) ul ul ul ul { list-style-type: disc; }
+:is(.rte-area, .md, .doc) ul ul ul ul ul { list-style-type: circle; }
+:is(.rte-area, .md, .doc) ul ul ul ul ul ul { list-style-type: square; }
+:is(.rte-area, .md, .doc) ol ol { list-style-type: lower-alpha; }
+:is(.rte-area, .md, .doc) ol ol ol { list-style-type: lower-roman; }
+:is(.rte-area, .md, .doc) li.task { list-style: none; }
