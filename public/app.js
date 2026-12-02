@@ -205,7 +205,7 @@ function hay(it) { return [it.title, it.summary, it.body, it.alt, it.url, it.pat
 function visible(ignoreTag) {
   const fset = st.folder ? desc(st.folder) : null, words = st.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const r = items.filter((it) =>
-    (st.view === 'all' || st.view === 'home' || (st.view === 'shots' ? it.shot : it.type === st.view)) && (!st.star || it.star) && (!st.todo || it.todo) && (!fset || inAny(it, fset)) && (!st.pat || it.pattern === st.pat) &&
+    (st.view === 'all' || st.view === 'home' || (st.view === 'shots' ? it.shot : inTab(it, st.view))) && (!st.star || it.star) && (!st.todo || it.todo) && (!fset || inAny(it, fset)) && (!st.pat || it.pattern === st.pat) &&
     (!st.disc || (it.disciplines || []).includes(st.disc)) && (!st.plat || (it.platforms || []).includes(st.plat)) &&
     (ignoreTag || !st.tag || (it.tags || []).includes(st.tag)) && (st.status === 'any' || (it.status || 'review') === st.status) &&
     (!words.length || words.every((w) => hay(it).includes(w))));
@@ -232,7 +232,7 @@ function tree(p, d, tab = '') {
 function renderSide() {
   const a = document.activeElement;
   if (a && (a.id === 'newF' || a.id === 'renF')) return;
-  const c = (t) => items.filter((i) => i.type === t).length;
+  const c = (t) => items.filter((i) => inTab(i, t)).length;
   const rev = items.filter((i) => (i.status || 'review') === 'review').length, starred = items.filter((i) => i.star).length;
   let h = `<div class="brand"><div class="logo">E</div>library</div>`;
   h += `<button class="nav" data-act="add">${I('plus')}<span class="nm">Quick add</span><span class="kbd">⌘K</span></button>`;
@@ -383,7 +383,7 @@ function pinCard(k) {
   let title, list, attr, subs = '';
   if (k.startsWith('t:')) {
     const t = k.slice(2);
-    title = TYPES[t]; list = items.filter((i) => i.type === t); attr = `data-open-view="${t}"`;
+    title = TYPES[t]; list = items.filter((i) => inTab(i, t)); attr = `data-open-view="${t}"`;
     subs = kids('').filter((f) => f.tab === t).map((f) => `<button data-open-folder="${esc(f.id)}">${esc(f.name)}<span>${items.filter((i) => inAny(i, desc(f.id))).length}</span></button>`).join('');
   } else if (k === 'todo') { title = 'To Do'; list = items.filter((i) => i.todo); attr = 'data-open-todo="1"'; }
   else if (k === 'star') { title = 'Review / Try out'; list = items.filter((i) => i.star); attr = 'data-open-star="1"'; }
@@ -394,6 +394,9 @@ function pinCard(k) {
   return `<article class="fcard pinned" ${attr} tabindex="0">${folderArt(list)}<div class="fbody"><div class="frow"><h3>${esc(title)}</h3><span class="ct">${list.length}</span></div>${body}${subs ? `<div class="fsubs">${subs}</div>` : ''}</div>${x}</article>`;
 }
 const addHomeCard = () => canEdit() ? `<article class="fcard fnew" data-addhome tabindex="0">${folderArt([])}<div class="fbody"><div class="frow"><h3>${I('plus')} Add to Home</h3></div><p class="hint">Pin folders or library tabs here</p></div></article>` : '';
+// Library tabs an item shows in: any number, or none. Older items: just their type's tab
+const tabsOf = (it) => (Array.isArray(it.tabs) ? it.tabs : it.type ? [it.type] : []);
+const inTab = (it, t) => tabsOf(it).includes(t);
 function renderHome() {
   return `<div class="fcards">${currentPins().map(pinCard).join('')}${addHomeCard()}</div>`;
 }
@@ -679,13 +682,12 @@ function openMoveMenu(anchor, ids, after) {
   // Checked = it's in there. Several items: a dash means some of them are.
   const state = (test) => { const its = ids.map(byId).filter(Boolean), n = its.filter(test).length; return n === 0 ? 'off' : n === its.length ? 'on' : 'some'; };
   const box = (st) => `<span class="cb ${st}" aria-hidden="true">${st === 'on' ? '✓' : st === 'some' ? '–' : ''}</span>`;
-  const radio = (on) => `<span class="rd ${on ? 'on' : ''}" aria-hidden="true"></span>`;
   function draw() {
     const its = ids.map(byId).filter(Boolean), q = (m.querySelector('.move-q') || {}).value || '';
-    const types = Object.keys(TYPES).map((t) => { const on = its.length && its.every((x) => x.type === t); return `<div class="move-row" data-path="${esc(TYPES[t].toLowerCase())}"><button type="button" class="move-i" role="radio" aria-checked="${on}" data-mtype="${t}">${radio(on)}${I(TICON[t])}<span>${esc(TYPES[t])}</span></button></div>`; }).join('');
+    const types = Object.keys(TYPES).map((t) => { const st = state((x) => inTab(x, t)); return `<div class="move-row" data-path="${esc(TYPES[t].toLowerCase())}"><button type="button" class="move-i" role="checkbox" aria-checked="${st === 'on' ? 'true' : st === 'some' ? 'mixed' : 'false'}" data-mtype="${t}">${box(st)}${I(TICON[t])}<span>${esc(TYPES[t])}</span></button></div>`; }).join('');
     const flags = [['todo', 'To Do', 'todo'], ['star', 'Review / Try out', 'star']].map(([k, l, ic]) => { const st = state((x) => x[k]); return `<div class="move-row" data-path="${esc(l.toLowerCase())}"><button type="button" class="move-i" role="checkbox" aria-checked="${st === 'on' ? 'true' : st === 'some' ? 'mixed' : 'false'}" data-mflag="${k}">${box(st)}${I(ic)}<span>${l}</span></button></div>`; }).join('');
     const fold = rows.map((r) => { const st = state((x) => inFolders(x).includes(r.id)); return `<div class="move-row" data-path="${esc(r.path.toLowerCase())}" style="--d:${r.d}"><button type="button" class="move-i" role="checkbox" aria-checked="${st === 'on' ? 'true' : st === 'some' ? 'mixed' : 'false'}" data-mfold="${esc(r.id)}">${box(st)}${I('folder')}<span>${esc(r.name)}</span></button></div>`; }).join('');
-    m.innerHTML = `<div class="move-top"><div class="move-h">${ids.length > 1 ? ids.length + ' items' : 'This item'} lives in</div><button type="button" class="btn primary move-done" data-mdone>Done</button></div><input class="field move-q" placeholder="Search tabs and folders" aria-label="Search tabs and folders" value="${esc(q)}"><div class="move-list"><div class="move-sec">Library · pick one</div>${types}${flags}<div class="move-sec">Folders · check any</div>${fold || '<p class="move-tip">No folders yet.</p>'}</div>`;
+    m.innerHTML = `<div class="move-top"><div class="move-h">${ids.length > 1 ? ids.length + ' items' : 'This item'} lives in</div><button type="button" class="btn primary move-done" data-mdone>Done</button></div><input class="field move-q" placeholder="Search tabs and folders" aria-label="Search tabs and folders" value="${esc(q)}"><div class="move-list"><div class="move-sec">Library</div>${types}${flags}<div class="move-sec">Folders</div>${fold || '<p class="move-tip">No folders yet.</p>'}</div>`;
     filter();
   }
   function filter() {
@@ -706,7 +708,14 @@ function openMoveMenu(anchor, ids, after) {
     const t = e.target.closest('[data-mtype]'), f = e.target.closest('[data-mflag]'), fo = e.target.closest('[data-mfold]');
     if (!t && !f && !fo) return;
     const its = ids.map(byId).filter(Boolean);
-    if (t) its.forEach((x) => { if (x.type !== t.dataset.mtype) save(x.id, { type: t.dataset.mtype, typeLocked: true }); });
+    if (t) {
+      const k = t.dataset.mtype, add = state((x) => inTab(x, k)) !== 'on';
+      for (const x of its) {
+        const cur = tabsOf(x), next = add ? (cur.includes(k) ? cur : [...cur, k]) : cur.filter((y) => y !== k);
+        // Its kind (icon, layout) follows a tab it's in; with no tabs it keeps its kind
+        save(x.id, { tabs: next, typeLocked: true, ...(next.length && !next.includes(x.type) ? { type: next[0] } : {}) });
+      }
+    }
     if (f) { const k = f.dataset.mflag, on = state((x) => x[k]) !== 'on'; its.forEach((x) => save(x.id, { [k]: on })); }
     if (fo) {
       const id = fo.dataset.mfold, add = state((x) => inFolders(x).includes(id)) !== 'on';
@@ -1953,7 +1962,7 @@ dr.addEventListener('change', async (e) => {
     await save(it.id, { url: u, preview: u ? 'pending' : 'none' });
     if (u && !(byId(it.id).media || []).length) enqueue('preview', it.id);
   }
-  else if (t.id === 'dType') save(it.id, { type: t.value, typeLocked: true });
+  else if (t.id === 'dType') save(it.id, { type: t.value, typeLocked: true, ...(Array.isArray(it.tabs) ? { tabs: [...new Set([...it.tabs.filter((x) => x !== it.type), t.value])] } : {}) });
   else if (t.id === 'dFolder') save(it.id, { folder: t.value, folderLocked: true });
   else if (t.id === 'dFiles') {
     toast('Uploading…');
