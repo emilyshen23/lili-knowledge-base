@@ -257,7 +257,7 @@ function renderSide() {
     // Library tabs fold open and shut like folders (chevron on the right)
     const tk = 'tab:' + t, hasF = kids('').some((f) => f.tab === t), open = !collapsed.has(tk) || newFolderParent === tk;
     const tw = hasF ? `<button class="twist tab-twist ${open ? 'open' : ''}" data-twist="${tk}" aria-expanded="${open}" aria-label="${open ? 'Collapse' : 'Expand'} ${esc(TYPES[t])}" title="${open ? 'Collapse' : 'Expand'}">${I('chev')}</button>` : '';
-    h += `<div class="tabrow">${navBtn(`data-view="${t}"`, TICON[t], TYPES[t], c(t), plainView() && st.view === t)}${tw}</div>`;
+    h += `<div class="tabrow" data-drop="__tab:${t}">${navBtn(`data-view="${t}"`, TICON[t], TYPES[t], c(t), plainView() && st.view === t)}${tw}</div>`;
     if (open) h += tree('', 1, t);
     if (newFolderParent === 'tab:' + t) h += `<div class="fold" style="--d:1"><input class="finput" id="newF" placeholder="Folder name" aria-label="New folder name"></div>`;
   }
@@ -689,9 +689,10 @@ async function saveDropped(files, target = {}) {
    under its parent), a quick search, and one click to move. */
 function openMoveMenu(anchor, ids, after) {
   closeMoveMenu();
-  const rows = [];
-  const walk = (p, d) => { if (d > 8) return; for (const f of kids(p)) { rows.push({ id: f.id, name: f.name, d, path: fchain(f.id).map((x) => x.name).join(' / ') }); walk(f.id, d + 1); } };
-  walk('', 0);
+  // Folder rows, nested: a library tab's folders sit under that tab, the rest under Folders
+  const frows = (list, d, pre) => list.flatMap((f) => d > 9 ? [] : [{ id: f.id, name: f.name, d, path: (pre + ' / ' + fchain(f.id).map((x) => x.name).join(' / ')).toLowerCase() }, ...frows(kids(f.id), d + 1, pre)]);
+  const tabRows = (t) => frows(kids('').filter((f) => f.tab === t), 1, TYPES[t]);
+  const rows = frows(kids('').filter((f) => !f.tab), 0, 'folders');
   const m = document.createElement('div');
   m.className = 'move-menu';
   m.setAttribute('role', 'dialog');
@@ -702,9 +703,10 @@ function openMoveMenu(anchor, ids, after) {
   const box = (st) => `<span class="cb ${st}" aria-hidden="true">${st === 'on' ? '✓' : st === 'some' ? '–' : ''}</span>`;
   function draw() {
     const its = ids.map(byId).filter(Boolean), q = (m.querySelector('.move-q') || {}).value || '';
-    const types = Object.keys(TYPES).map((t) => { const st = state((x) => inTab(x, t)); return `<div class="move-row" data-path="${esc(TYPES[t].toLowerCase())}"><button type="button" class="move-i" role="checkbox" aria-checked="${st === 'on' ? 'true' : st === 'some' ? 'mixed' : 'false'}" data-mtype="${t}">${box(st)}${I(TICON[t])}<span>${esc(TYPES[t])}</span></button></div>`; }).join('');
+    const foldRow = (r) => { const st = state((x) => inFolders(x).includes(r.id)); return `<div class="move-row" data-path="${esc(r.path)}" style="--d:${r.d}"><button type="button" class="move-i" role="checkbox" aria-checked="${st === 'on' ? 'true' : st === 'some' ? 'mixed' : 'false'}" data-mfold="${esc(r.id)}">${box(st)}${I('folder')}<span>${esc(r.name)}</span></button></div>`; };
+    const types = Object.keys(TYPES).map((t) => { const st = state((x) => inTab(x, t)); return `<div class="move-row" data-path="${esc(TYPES[t].toLowerCase())}"><button type="button" class="move-i" role="checkbox" aria-checked="${st === 'on' ? 'true' : st === 'some' ? 'mixed' : 'false'}" data-mtype="${t}">${box(st)}${I(TICON[t])}<span>${esc(TYPES[t])}</span></button></div>${tabRows(t).map(foldRow).join('')}`; }).join('');
     const flags = [['todo', 'To Do', 'todo'], ['star', 'Review / Try out', 'star']].map(([k, l, ic]) => { const st = state((x) => x[k]); return `<div class="move-row" data-path="${esc(l.toLowerCase())}"><button type="button" class="move-i" role="checkbox" aria-checked="${st === 'on' ? 'true' : st === 'some' ? 'mixed' : 'false'}" data-mflag="${k}">${box(st)}${I(ic)}<span>${l}</span></button></div>`; }).join('');
-    const fold = rows.map((r) => { const st = state((x) => inFolders(x).includes(r.id)); return `<div class="move-row" data-path="${esc(r.path.toLowerCase())}" style="--d:${r.d}"><button type="button" class="move-i" role="checkbox" aria-checked="${st === 'on' ? 'true' : st === 'some' ? 'mixed' : 'false'}" data-mfold="${esc(r.id)}">${box(st)}${I('folder')}<span>${esc(r.name)}</span></button></div>`; }).join('');
+    const fold = rows.map(foldRow).join('');
     m.innerHTML = `<div class="move-top"><div class="move-h">${ids.length > 1 ? ids.length + ' items' : 'This item'} lives in</div><button type="button" class="btn primary move-done" data-mdone>Done</button></div><input class="field move-q" placeholder="Search tabs and folders" aria-label="Search tabs and folders" value="${esc(q)}"><div class="move-list"><div class="move-sec">Library</div>${types}${flags}<div class="move-sec">Folders</div>${fold || '<p class="move-tip">No folders yet.</p>'}</div>`;
     filter();
   }
@@ -1740,6 +1742,7 @@ sideEl.addEventListener('drop', (e) => {
   const ids = dragIds;
   dragIds = null; sel.clear();
   const target = d.dataset.drop;
+  if (target.startsWith('__tab:')) return addToTab(ids, target.slice(6));
   if (target === '__todo') { ids.forEach((id) => save(id, { todo: true })); return toast(ids.length > 1 ? `${ids.length} added to To Do` : 'Added to To Do'); }
   if (target === '__star') { ids.forEach((id) => save(id, { star: true })); return toast(ids.length > 1 ? `${ids.length} added to Review / Try out` : 'Added to Review / Try out'); }
   if (target === '__review' || target === '__vetted') {
@@ -1893,7 +1896,30 @@ grid.addEventListener('dragstart', (e) => {
   e.dataTransfer.effectAllowed = 'move';
   e.dataTransfer.setData('text/plain', dragIds.join(','));
 });
-grid.addEventListener('dragend', () => { dragIds = null; document.querySelectorAll('.fold.drop').forEach((x) => x.classList.remove('drop')); });
+const clearDrops = () => document.querySelectorAll('.fold.drop, .tabrow.drop, .dropzone.drop, .fdrop').forEach((x) => x.classList.remove('drop', 'fdrop'));
+grid.addEventListener('dragend', () => { dragIds = null; clearDrops(); });
+// Drop cards on a folder card (or a subfolder chip on one) to move them in; on a pinned tab card to add that tab
+const gridDrop = (e) => dragIds && e.target.closest && e.target.closest('.fsubs [data-open-folder], .fcard[data-open-folder], .fcard[data-open-view]');
+grid.addEventListener('dragover', (e) => {
+  const t = gridDrop(e);
+  if (!t) return;
+  e.preventDefault(); e.stopPropagation();
+  e.dataTransfer.dropEffect = 'move';
+  if (!t.classList.contains('fdrop')) { clearDrops(); t.classList.add('fdrop'); }
+});
+grid.addEventListener('dragleave', (e) => { const t = gridDrop(e); if (t && !t.contains(e.relatedTarget)) t.classList.remove('fdrop'); });
+grid.addEventListener('drop', (e) => {
+  const t = gridDrop(e);
+  if (!t) return;
+  e.preventDefault(); e.stopPropagation();
+  const ids = dragIds; dragIds = null; sel.clear(); clearDrops();
+  if (t.dataset.openFolder) return moveItems(ids, t.dataset.openFolder);
+  addToTab(ids, t.dataset.openView);
+});
+function addToTab(ids, t) {
+  for (const id of ids) { const x = byId(id); if (x && !inTab(x, t)) save(id, { tabs: [...tabsOf(x), t], typeLocked: true }); }
+  toast(`Added ${ids.length > 1 ? ids.length + ' items ' : ''}to ${TYPES[t]}`);
+}
 
 $('#bulk').addEventListener('click', (e) => {
   const b = e.target.closest('[data-b]');
