@@ -509,14 +509,16 @@ li > .img-wrap { margin: 6px 0; }
 .drawer.full .gal { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 
 /* Doc mode: editing a note full screen, like a Google Doc */
-.drawer.docmode > :not(.dtop):not(#dTitle):not(#dBody) { display: none; }
-.drawer.docmode .dtop .dacts > :not([data-d="close"]) { display: none; }
+.drawer.docmode > :not(.doc-head):not(#dBody) { display: none; }
+.doc-head { position: sticky; top: -16px; z-index: 5; display: flex; align-items: center; gap: 16px; padding: 10px 0; background: #111; }
+.doc-head #dTitle { flex: 1; min-width: 0; }
+.doc-acts { display: flex; gap: 8px; flex: none; }
 .drawer.docmode #dTitle { font-size: 32px; font-weight: 650; letter-spacing: -.02em; padding: 6px 0; }
 .drawer.docmode > * { width: min(820px, 100%); }
 .doc-bar { position: sticky; top: -16px; z-index: 4; display: flex; align-items: center; gap: 8px; padding: 10px 0; background: #111; }
 .doc-hint { font-size: 12px; color: var(--faint); }
 .doc-page { background: #151515; border-color: var(--line); border-radius: 12px; }
-.doc-page .rte-bar { position: sticky; top: 38px; z-index: 3; background: #181818; }
+.doc-page .rte-bar { position: sticky; top: calc(var(--dochead, 64px) - 16px); z-index: 3; background: #181818; }
 .doc-page .rte-area { min-height: calc(100vh - 260px); max-height: none; padding: 36px 56px 64px; font-size: 16px; line-height: 1.75; }
 .doc-page .rte-area h2 { font-size: 28px; margin: 24px 0 8px; }
 .doc-page .rte-area h3 { font-size: 21px; margin: 20px 0 6px; }

@@ -1099,7 +1099,13 @@ function enterDoc(it) {
   editingBody = true;
   const dr = $('#drawer');
   dr.classList.add('docmode', 'full');
-  $('#dBody').innerHTML = `<div class="doc-bar"><span class="doc-hint">Editing · Esc saves and closes</span><span class="sp"></span><button class="btn" data-d="cancelbody">Cancel</button><button class="btn primary" data-d="donebody">Save <span class="kbd">⌘↵</span></button></div><div class="rte tall doc-page">${rteBar()}${rteArea('dBodyIn', it.body || '', 'Start writing…')}</div>`;
+  // Title and Save share one row at the top (no extra bar); it stays pinned while you scroll
+  const title = $('#dTitle'), head = document.createElement('div');
+  head.className = 'doc-head';
+  title.before(head); head.append(title);
+  head.insertAdjacentHTML('beforeend', `<div class="doc-acts"><button class="btn" data-d="cancelbody">Cancel</button><button class="btn primary" data-d="donebody" title="Save (⌘↵ or Esc)">Save <span class="kbd">⌘↵</span></button></div>`);
+  $('#dBody').innerHTML = `<div class="rte tall doc-page">${rteBar()}${rteArea('dBodyIn', it.body || '', 'Start writing…')}</div>`;
+  dr.style.setProperty('--dochead', head.offsetHeight + 'px');
   rteEmpty($('#dBodyIn'));
   dr.scrollTop = 0;
   $('#dBodyIn').focus();
