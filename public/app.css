@@ -439,3 +439,45 @@ html.orb-on [contenteditable], html.orb-on [contenteditable] * { cursor: text !i
 :is(.rte-area, .md, .doc) ol ol { list-style-type: lower-alpha; }
 :is(.rte-area, .md, .doc) ol ol ol { list-style-type: lower-roman; }
 :is(.rte-area, .md, .doc) li.task { list-style: none; }
+
+/* Motion: nothing appears or disappears instantly */
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes pop-out { to { opacity: 0; transform: scale(.98) translateY(4px); } }
+.scrim.open { animation: fade-in .18s ease-out; }
+.scrim.open .modal { animation: pop-in .22s cubic-bezier(.23, 1, .32, 1); }
+.scrim.closing { animation: fade-out .15s ease-in forwards; }
+.scrim.closing .modal, .confirm.closing .confirm-card { animation: pop-out .15s ease-in forwards; }
+.confirm:not([hidden]) { animation: fade-in .16s ease-out; }
+.confirm.closing { animation: fade-out .15s ease-in forwards; }
+#dBody .rte, #dBody.enter > * { animation: rise-in .24s cubic-bezier(.23, 1, .32, 1); }
+.drawer.swap > * { animation: fade-in .2s ease-out; }
+.img-tools { animation: fade-in .12s ease-out; }
+.toast { transition: opacity .2s ease, transform .24s cubic-bezier(.23, 1, .32, 1); }
+.btn, .xbtn, .chip, .rte-btn, .sclear, .toast-act, .switch, .nav { transition: background-color .15s ease, color .15s ease, border-color .15s ease, transform .12s ease, opacity .15s ease; }
+.btn:active, .xbtn:active, .chip:active, .rte-btn:active, .sclear:active, .toast-act:active, .switch:active .track { transform: scale(.97); }
+.card { transition: border-color .15s, background .15s, transform .15s cubic-bezier(.23, 1, .32, 1); }
+.card:active { transform: scale(.99); }
+@media (prefers-reduced-motion: reduce) {
+  .scrim.open, .scrim.open .modal, .scrim.closing, .scrim.closing .modal, .confirm, .confirm.closing, .confirm-card, #dBody .rte, #dBody.enter > *, .drawer.swap > *, .img-tools { animation: none !important; }
+  .btn:active, .xbtn:active, .chip:active, .rte-btn:active, .card:active { transform: none; }
+}
+
+/* Images in notes */
+.nimg { display: block; max-width: 100%; height: auto; border-radius: 8px; margin: 8px 0; }
+.rte-area .nimg { cursor: pointer !important; }
+.rte-area .nimg[data-up] { opacity: .55; }
+.rte { position: relative; }
+.img-tools { position: absolute; pointer-events: none; z-index: 2; }
+.img-frame { position: absolute; inset: -2px; border: 2px solid var(--lime); border-radius: 9px; }
+.img-handle { position: absolute; right: -7px; bottom: -7px; width: 14px; height: 14px; border-radius: 4px; background: var(--lime); border: 2px solid #0e0e0e; cursor: nwse-resize !important; pointer-events: auto; }
+.img-bar { position: absolute; left: 0; top: calc(100% + 10px); display: flex; gap: 2px; padding: 3px; border-radius: 8px; background: #1c1c1c; border: 1px solid var(--line2); box-shadow: 0 8px 24px rgba(0, 0, 0, .5); pointer-events: auto; }
+.img-bar button { min-width: 30px; height: 26px; padding: 0 7px; border-radius: 6px; color: var(--mute); font-size: 12px; font-weight: 500; cursor: pointer !important; }
+.img-bar button:hover { background: #2a2a2a; color: var(--ink); }
+.img-bar svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; vertical-align: -2px; }
+.doc .nimg { margin: 4px 0; border-radius: 4px; }
+html.orb-on .img-handle { cursor: nwse-resize !important; }
+/* Let the image toolbar sit above the editor's edge */
+.rte { overflow: visible; }
+.rte-bar { border-radius: 10px 10px 0 0; }

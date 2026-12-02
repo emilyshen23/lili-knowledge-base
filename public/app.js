@@ -575,7 +575,16 @@ function openAdd(o = {}) {
   $('#scrim').classList.add('open');
   setTimeout(() => $('#aTitle').focus(), 0);
 }
-const closeAdd = () => { $('#scrim').classList.remove('open'); $('#aConfirm').hidden = true; };
+// Fade an overlay out before hiding it, so nothing vanishes instantly
+function fadeOut(el, done) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return done();
+  el.classList.add('closing');
+  setTimeout(() => { el.classList.remove('closing'); done(); }, 150);
+}
+const closeAdd = () => {
+  if (!$('#aConfirm').hidden) fadeOut($('#aConfirm'), () => { $('#aConfirm').hidden = true; });
+  if ($('#scrim').classList.contains('open')) fadeOut($('#scrim'), () => $('#scrim').classList.remove('open'));
+};
 // Clicking outside, the X or Esc asks first when there's something unsaved
 function requestCloseAdd() {
   if (!$('#aConfirm').hidden) return;
@@ -592,6 +601,7 @@ async function submitAdd() {
   // A typed title names a single item; with several links each keeps its own
   const opts = { type: addPick.type, folder: addPick.folder, vetted: isTog('#aVet'), star: isTog('#aStar'), title: links.length > 1 ? '' : title };
   if (raw && !links.length && !text && !files.length) return toast('That doesn’t look like a link');
+  if (rteUploading($('#aText'))) return toast('One moment, an image is still uploading');
   if (!links.length && !files.length && !text && !title) return toast('Add a title, a link, a file or some text');
   clearDraft();
   closeAdd();
@@ -646,7 +656,7 @@ async function quickSaveWith(links, opts) {
 
 /* ---------- detail drawer ---------- */
 function md(src) {
-  const inl = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const inl = (s) => esc(s).replace(/!\[([^\]]*)\]\(((?:https:\/\/|\/)[^\s)]+)\)(?:\{width=(\d{2,4})\})?/g, (m, alt, url, w) => `<img class="nimg" src="${url}" alt="${alt}"${w ? ` style="width:${w}px"` : ''} draggable="false" loading="lazy">`).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
   let out = '', code = false, buf = [];
   const stack = []; // open lists, innermost last: { type, level }
   const closeAll = () => { while (stack.length) out += `</li></${stack.pop().type}>`; };
@@ -731,6 +741,12 @@ function rteMd(root, pasted = false) {
     const t = c.tagName;
     if (t === 'BR') return '\n';
     if (t === 'UL' || t === 'OL' || t === 'INPUT' || t === 'STYLE' || t === 'SCRIPT') return '';
+    if (t === 'IMG') {
+      const src = c.getAttribute('src') || '';
+      if (!/^(https:\/\/|\/)/.test(src)) return '';
+      const w = parseInt(c.style.width, 10) || 0;
+      return `\n![${(c.getAttribute('alt') || '').replace(/[\[\]\n]/g, '')}](${src})${w ? `{width=${w}}` : ''}\n`;
+    }
     const inner = inline(c);
     if (BLOCK.test(t)) return '\n' + inner + '\n';
     const bold = t === 'B' || t === 'STRONG' || ((t === 'SPAN' || t === 'A') && (parseInt(c.style.fontWeight, 10) >= 600 || c.style.fontWeight === 'bold'));
@@ -807,6 +823,103 @@ document.addEventListener('mousedown', (e) => {
   rteRun(area, b.dataset.rte);
 });
 document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-rte]'); if (b && e.detail === 0) rteRun(b.closest('.rte').querySelector('.rte-area'), b.dataset.rte); });
+/* ---------- images inside notes ----------
+   Drop or paste images into a note: they show at once and upload in the background.
+   Click one to resize it: drag the corner, or pick Small / Medium / Large / Full. */
+async function rteAddImages(area, files, range) {
+  const imgs = files.filter((f) => f.type.startsWith('image/'));
+  if (!imgs.length) return;
+  area.focus();
+  const sel = getSelection();
+  if (range) { sel.removeAllRanges(); sel.addRange(range); }
+  for (const f of imgs) {
+    const tmp = URL.createObjectURL(f), id = 'up' + Math.random().toString(36).slice(2);
+    const w = Math.min(480, Math.round(area.clientWidth * 0.7));
+    document.execCommand('insertHTML', false, `<img class="nimg" src="${tmp}" alt="" data-up="${id}" style="width:${w}px" draggable="false"><br>`);
+    area.dataset.dirty = '1'; rteEmpty(area);
+    try {
+      const url = await upload(await shrinkImage(f), f.name || 'image');
+      const el = area.querySelector(`[data-up="${id}"]`);
+      if (el) { el.src = url; el.removeAttribute('data-up'); }
+    } catch (e) {
+      const el = area.querySelector(`[data-up="${id}"]`);
+      if (el) el.remove();
+      toast(e.message || 'Couldn’t upload that image');
+    }
+    URL.revokeObjectURL(tmp);
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+}
+const rteUploading = (area) => !!(area && area.querySelector('img[data-up]'));
+document.addEventListener('drop', (e) => {
+  const a = e.target.closest && e.target.closest('.rte-area');
+  if (!a) return;
+  const files = [...((e.dataTransfer && e.dataTransfer.files) || [])].filter((f) => f.type.startsWith('image/'));
+  if (!files.length) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  dragDepth = 0; $('#dropov').classList.remove('on');
+  const r = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null;
+  rteAddImages(a, files, r);
+}, true);
+document.addEventListener('paste', (e) => {
+  const a = e.target.closest && e.target.closest('.rte-area');
+  if (!a || !e.clipboardData) return;
+  const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'));
+  if (!files.length) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  rteAddImages(a, files);
+}, true);
+// Resize: a corner handle plus size presets, drawn over the selected image
+let rteImg = null;
+function rteImgUi() {
+  document.querySelectorAll('.img-tools').forEach((x) => x.remove());
+  if (!rteImg || !document.contains(rteImg)) { rteImg = null; return; }
+  const wrap = rteImg.closest('.rte'), area = rteImg.closest('.rte-area');
+  const wr = wrap.getBoundingClientRect(), ir = rteImg.getBoundingClientRect();
+  const ui = document.createElement('div');
+  ui.className = 'img-tools';
+  ui.contentEditable = 'false';
+  ui.innerHTML = `<div class="img-frame"></div><div class="img-handle" title="Drag to resize"></div><div class="img-bar">${[['S', 0.25], ['M', 0.5], ['L', 0.75], ['Full', 1]].map(([l, f]) => `<button type="button" data-imgw="${f}">${l}</button>`).join('')}<button type="button" data-imgdel title="Remove image">${I('trash')}</button></div>`;
+  ui.style.cssText = `left:${ir.left - wr.left}px;top:${ir.top - wr.top}px;width:${ir.width}px;height:${ir.height}px`;
+  wrap.appendChild(ui);
+  area.addEventListener('scroll', () => { rteImg = null; rteImgUi(); }, { once: true });
+}
+function rteSetWidth(px) {
+  const area = rteImg.closest('.rte-area'), max = area.clientWidth - 28;
+  rteImg.style.width = Math.round(Math.max(60, Math.min(max, px))) + 'px';
+  area.dataset.dirty = '1';
+  area.dispatchEvent(new Event('input', { bubbles: true }));
+}
+document.addEventListener('click', (e) => {
+  const img = e.target.closest && e.target.closest('.rte-area img');
+  if (img) { rteImg = img; return rteImgUi(); }
+  const b = e.target.closest && e.target.closest('[data-imgw], [data-imgdel]');
+  if (b && rteImg) {
+    e.preventDefault();
+    if (b.dataset.imgw) rteSetWidth((rteImg.closest('.rte-area').clientWidth - 28) * +b.dataset.imgw);
+    else { const area = rteImg.closest('.rte-area'); rteImg.remove(); rteImg = null; area.dataset.dirty = '1'; area.dispatchEvent(new Event('input', { bubbles: true })); }
+    return rteImgUi();
+  }
+  if (rteImg && !(e.target.closest && e.target.closest('.img-tools'))) { rteImg = null; rteImgUi(); }
+});
+document.addEventListener('pointerdown', (e) => {
+  const h = e.target.closest && e.target.closest('.img-handle');
+  if (!h || !rteImg) return;
+  e.preventDefault();
+  const x0 = e.clientX, w0 = rteImg.getBoundingClientRect().width;
+  const move = (ev) => { rteSetWidth(w0 + ev.clientX - x0); rteImgUi(); };
+  const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
+});
+document.addEventListener('keydown', (e) => {
+  if (!rteImg || !(e.key === 'Backspace' || e.key === 'Delete') || !document.contains(rteImg)) return;
+  const area = rteImg.closest('.rte-area');
+  if (document.activeElement !== area) return;
+  e.preventDefault(); rteImg.remove(); rteImg = null; rteImgUi();
+  area.dataset.dirty = '1'; area.dispatchEvent(new Event('input', { bubbles: true }));
+});
+
 // Tab / Shift+Tab: nest a bullet, or indent a line (up to 6 levels)
 function rteIndent(e, area) {
   if (e.key !== 'Tab' || e.metaKey || e.ctrlKey || e.altKey) return false;
@@ -857,6 +970,7 @@ document.addEventListener('paste', (e) => {
   a.dataset.dirty = '1'; rteEmpty(a);
 }, true);
 
+let bodyEnter = false; // fade the saved note in once, right after Save / Cancel
 function renderDetail() {
   const it = byId(openId), dr = $('#drawer');
   if (!it) { closeDetail(); return; }
@@ -874,8 +988,9 @@ function renderDetail() {
   <label class="f">Tags<input class="field" id="dTags" value="${esc((it.tags || []).join(', '))}" placeholder="comma, separated"></label>
   ${it.alt ? `<label class="f">Text in image<textarea class="field" rows="2" readonly>${esc(it.alt)}</textarea></label>` : ''}
   <div class="lbl">Notes and content<button class="link" data-d="edit">${it.body ? 'Edit' : 'Add'}</button></div>
-  <div id="dBody">${it.body ? `<div class="md">${md(it.body)}</div>` : '<p class="meta">None</p>'}</div>
+  <div id="dBody" class="${bodyEnter ? 'enter' : ''}">${it.body ? `<div class="md">${md(it.body)}</div>` : '<p class="meta">None</p>'}</div>
   <p class="meta">Added ${ago(it.createdAt)}${it.source ? ' · ' + esc(it.source) : ''}</p>`;
+  bodyEnter = false;
 }
 // A note being edited saves itself when you close the panel or move to another item
 function commitBodyEdit() {
@@ -883,7 +998,13 @@ function commitBodyEdit() {
   if (editingBody && openId && a && a.dataset.dirty) { const it = byId(openId), v = rteMd(a); if (it && v !== (it.body || '')) save(openId, { body: v }); }
   editingBody = false;
 }
-function openDetail(id) { commitBodyEdit(); openId = id; renderDetail(); $('#drawer').classList.add('open'); $('#drawer').scrollTop = 0; }
+// Moving between items crossfades the panel instead of snapping
+function openDetail(id) {
+  commitBodyEdit();
+  const dr = $('#drawer'), swapping = dr.classList.contains('open') && openId && openId !== id;
+  openId = id; renderDetail(); dr.classList.add('open'); dr.scrollTop = 0;
+  if (swapping) { dr.classList.remove('swap'); void dr.offsetWidth; dr.classList.add('swap'); }
+}
 function closeDetail() { commitBodyEdit(); openId = null; $('#drawer').classList.remove('open'); }
 // Up/down (or J/K) through what's on screen, keeping the card in view
 function stepDetail(d) {
@@ -1157,8 +1278,8 @@ $('#aConfirm').addEventListener('click', (e) => {
   const b = e.target.closest('[data-conf]');
   if (!b && e.target.id !== 'aConfirm') return;
   const k = b ? b.dataset.conf : 'keep';
+  if (k === 'keep') return fadeOut($('#aConfirm'), () => { $('#aConfirm').hidden = true; $('#aTitle').focus(); });
   $('#aConfirm').hidden = true;
-  if (k === 'keep') return $('#aTitle').focus();
   if (k === 'discard') { clearDraft(); resetAdd(); }
   else saveDraft();
   closeAdd();
@@ -1169,7 +1290,7 @@ $('#scrim').addEventListener('input', saveDraft);
 for (const id of ['#aTypes', '#aFolders', '#aVet', '#aStar']) $(id).addEventListener('click', saveDraft);
 // Shortcuts sheet
 const openKeys = () => { $('#keys').hidden = false; setTimeout(() => $('#keys [data-keys-close]').focus(), 0); };
-const closeKeys = () => { $('#keys').hidden = true; };
+const closeKeys = () => fadeOut($('#keys'), () => { $('#keys').hidden = true; });
 $('#keys').addEventListener('click', (e) => { if (e.target.id === 'keys' || e.target.closest('[data-keys-close]')) closeKeys(); });
 // Search: a clear button, and Esc clears before it leaves the field
 const syncSearch = () => { const has = !!$('#q').value; $('#qClear').hidden = !has; $('#qKbd').hidden = has; };
@@ -1204,12 +1325,19 @@ dr.addEventListener('click', async (e) => {
   if (d.d === 'prev' || d.d === 'next') return stepDetail(d.d === 'next' ? 1 : -1);
   if (d.d === 'edit') {
     editingBody = true;
-    $('#dBody').innerHTML = `<div class="rte tall">${rteBar()}${rteArea('dBodyIn', it.body || '', 'Paste a doc, write notes…')}</div><div class="mrow" style="margin-top:8px"><span class="sp"></span><button class="btn primary" data-d="donebody">Done</button></div>`;
+    $('#dBody').innerHTML = `<div class="rte tall">${rteBar()}${rteArea('dBodyIn', it.body || '', 'Paste a doc, write notes…')}</div><div class="mrow" style="margin-top:8px"><span class="sp"></span><button class="btn" data-d="cancelbody">Cancel</button><button class="btn primary" data-d="donebody">Save <span class="kbd">⌘↵</span></button></div>`;
     rteEmpty($('#dBodyIn'));
     $('#dBodyIn').focus();
     return;
   }
-  if (d.d === 'donebody') { const a = $('#dBodyIn'), v = a.dataset.dirty ? rteMd(a) : it.body || ''; editingBody = false; if (v !== (it.body || '')) save(it.id, { body: v }); else renderDetail(); return; }
+  if (d.d === 'donebody' && rteUploading($('#dBodyIn'))) return toast('One moment, an image is still uploading');
+  if (d.d === 'cancelbody') { editingBody = false; bodyEnter = true; renderDetail(); return; }
+  if (d.d === 'donebody') {
+    const a = $('#dBodyIn'), v = a.dataset.dirty ? rteMd(a) : it.body || '';
+    editingBody = false; bodyEnter = true;
+    if (v !== (it.body || '')) { save(it.id, { body: v }); toast('Note saved'); } else renderDetail();
+    return;
+  }
   if (d.ds) return save(it.id, { status: d.ds });
   if (d.dd || d.dp) {
     const key = d.dd ? 'disciplines' : 'platforms', v = d.dd || d.dp, cur = new Set(it[key] || []);
@@ -1243,6 +1371,7 @@ document.addEventListener('keydown', (e) => {
   const typing = /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '') || !!(document.activeElement && document.activeElement.isContentEditable);
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (loaded) openAdd(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && $('#scrim').classList.contains('open')) { e.preventDefault(); submitAdd(); return; }
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && editingBody && $('#dBodyIn')) { e.preventDefault(); $('#drawer [data-d="donebody"]').click(); return; }
   if (e.key === '/' && !typing) { e.preventDefault(); $('#q').focus(); return; }
   const modal = $('#scrim').classList.contains('open') || !$('#keys').hidden;
   if (!typing && !modal && !e.metaKey && !e.ctrlKey && !e.altKey && loaded) {
@@ -1255,7 +1384,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape') {
     if (!$('#keys').hidden) return closeKeys();
-    if (!$('#aConfirm').hidden) { $('#aConfirm').hidden = true; return $('#aTitle').focus(); }
+    if (!$('#aConfirm').hidden) return fadeOut($('#aConfirm'), () => { $('#aConfirm').hidden = true; $('#aTitle').focus(); });
     if ($('#pop').classList.contains('open')) return closePop();
     if ($('#scrim').classList.contains('open')) return requestCloseAdd();
     if (openId && !typing) return closeDetail();
