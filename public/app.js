@@ -744,6 +744,38 @@ document.addEventListener('mousedown', (e) => {
   if (sw) { e.preventDefault(); const area = sw.closest('.rte').querySelector('.rte-area'); rteColor(area, sw.dataset.tc); sw.closest('.rte-colors').remove(); return; }
   if (!(e.target.closest && e.target.closest('.rte-colors, [data-rte="color"]'))) document.querySelectorAll('.rte-colors').forEach((m) => m.remove());
 }, true);
+// Heading / Body: swap the line's tag ourselves (the browser's formatBlock is unreliable
+// on some structures). Keeps the text, colors, indent and the cursor where it was.
+function rteBlockOf(area, n) {
+  const el = n && (n.nodeType === 1 ? n : n.parentElement);
+  const b = el && el.closest('h2,h3,h4,p,div');
+  return b && b !== area && area.contains(b) && !b.classList.contains('rte-area') ? b : null;
+}
+function rteSetBlock(area, tag) {
+  const s = getSelection();
+  if (!s.rangeCount) return;
+  const r = s.getRangeAt(0), first = rteBlockOf(area, r.startContainer), last = rteBlockOf(area, r.endContainer);
+  if (!first) { document.execCommand('formatBlock', false, tag); return; }
+  const blocks = [first];
+  if (last && last !== first) { let n = first.nextElementSibling; while (n) { if (/^(H2|H3|H4|P|DIV)$/.test(n.tagName)) blocks.push(n); if (n === last || n.contains(last)) break; n = n.nextElementSibling; } }
+  const sc = r.startContainer, so = r.startOffset, ec = r.endContainer, eo = r.endOffset, swapped = new Map();
+  for (const b of blocks) {
+    if (b.tagName.toLowerCase() === tag) continue;
+    const nb = document.createElement(tag);
+    for (const a of b.attributes) nb.setAttribute(a.name, a.value);
+    while (b.firstChild) nb.appendChild(b.firstChild);
+    b.replaceWith(nb);
+    swapped.set(b, nb);
+  }
+  try {
+    const nr = document.createRange();
+    nr.setStart(swapped.get(sc) || sc, so); nr.setEnd(swapped.get(ec) || ec, eo);
+    s.removeAllRanges(); s.addRange(nr);
+  } catch {
+    const nb = swapped.get(first) || first, nr = document.createRange();
+    nr.selectNodeContents(nb); nr.collapse(false); s.removeAllRanges(); s.addRange(nr);
+  }
+}
 function rteRun(area, cmd) {
   if (cmd === 'color') return rteColorMenu(area, area.closest('.rte').querySelector('[data-rte="color"]'));
   area.focus();
@@ -752,9 +784,10 @@ function rteRun(area, cmd) {
   else if (cmd === 'ol') document.execCommand('insertOrderedList');
   else if (cmd === 'hr') document.execCommand('insertHTML', false, '<hr><p><br></p>');
   else {
-    // A heading button on a heading of that size turns it back into text
-    const cur = String(document.queryCommandValue('formatBlock') || '').toLowerCase();
-    document.execCommand('formatBlock', false, cur === cmd ? 'p' : cmd);
+    // A heading button on a heading of that size turns it back into body text
+    const b = rteBlockOf(area, getSelection().anchorNode);
+    const cur = b ? b.tagName.toLowerCase() : String(document.queryCommandValue('formatBlock') || '').toLowerCase();
+    rteSetBlock(area, cur === cmd ? 'p' : cmd);
   }
   area.dataset.dirty = '1';
   rteEmpty(area); rteState(area);
@@ -855,7 +888,7 @@ function rteShortcut(e, area) {
   const r = document.createRange(); r.setStart(node, 0); r.setEnd(node, s.anchorOffset);
   s.removeAllRanges(); s.addRange(r); document.execCommand('delete');
   // Lists can't live inside a heading: turn the line into body text first
-  if ((cmd === 'ul' || cmd === 'ol') && /^H[2-4]$/.test(blk.tagName)) document.execCommand('formatBlock', false, 'p');
+  if ((cmd === 'ul' || cmd === 'ol') && /^H[2-4]$/.test(blk.tagName)) rteSetBlock(area, 'p');
   rteRun(area, cmd);
 }
 document.addEventListener('mousedown', (e) => {
