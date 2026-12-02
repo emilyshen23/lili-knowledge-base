@@ -8,7 +8,7 @@ const P = {
   bulb: 'M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0012 3z', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
   folder: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z', stack: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', chat: 'M4 5h16v11H8l-4 4z',
   pulse: 'M3 12h4l2-6 4 12 2-6h6', pages: 'M5 3h10l4 4v14H5zM15 3v4h4', check: 'M5 12l5 5 9-10', refresh: 'M20 11a8 8 0 10-2.3 5.7M20 4v7h-7',
-  hr: 'M4 12h16', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z', box: 'M5 5h14v14H5z', chev: 'M9 6l6 6-6 6', home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', shots: 'M4 5h16v14H4zM8 15l3-3 2 2 3-3 4 4M9 9.5h.01',
+  hr: 'M4 12h16', expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', collapse: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z', box: 'M5 5h14v14H5z', chev: 'M9 6l6 6-6 6', home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', shots: 'M4 5h16v14H4zM8 15l3-3 2 2 3-3 4 4M9 9.5h.01',
 };
 const I = (n, cls = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${cls}"><path d="${P[n]}"/></svg>`;
 const TYPES = { reference: 'References', resource: 'Resources', person: 'People', idea: 'Ideas', workflow: 'Notes' };
@@ -655,8 +655,10 @@ async function quickSaveWith(links, opts) {
 }
 
 /* ---------- detail drawer ---------- */
+// {red}text{/red} → colored text (only the palette colors)
+const colorize = (h) => h.replace(/\{(yellow|blue|red|purple|green)\}(.+?)\{\/\1\}/g, '<span class="tc-$1">$2</span>');
 function md(src) {
-  const inl = (s) => esc(s).replace(/!\[([^\]]*)\]\(((?:https:\/\/|\/)[^\s)]+)\)(?:\{width=(\d{2,4})\})?/g, (m, alt, url, w) => `<img class="nimg" src="${url}" alt="${alt}"${w ? ` style="width:${w}px"` : ''} draggable="false" loading="lazy">`).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const inl = (s) => colorize(esc(s).replace(/!\[([^\]]*)\]\(((?:https:\/\/|\/)[^\s)]+)\)(?:\{width=(\d{2,4})\})?/g, (m, alt, url, w) => `<img class="nimg" src="${url}" alt="${alt}"${w ? ` style="width:${w}px"` : ''} draggable="false" loading="lazy">`).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>'));
   let out = '', code = false, buf = [];
   const stack = []; // open lists, innermost last: { type, level }
   const closeAll = () => { while (stack.length) out += `</li></${stack.pop().type}>`; };
@@ -693,7 +695,7 @@ function md(src) {
    Markdown shortcuts work too: "# ", "## ", "### ", "- ", "1. " and "--- " at the start of a line. */
 function rteBar() {
   const b = (cmd, label, tip) => `<button type="button" class="rte-btn" data-rte="${cmd}" title="${tip}" aria-label="${tip}">${label}</button>`;
-  return `<div class="rte-bar" role="toolbar" aria-label="Formatting">${b('h2', 'H1', 'Big heading')}${b('h3', 'H2', 'Heading')}${b('h4', 'H3', 'Small heading')}${b('p', 'Body', 'Body text')}<span class="rte-sep"></span>${b('bold', '<b>B</b>', 'Bold (⌘B)')}${b('ul', I('list'), 'Bulleted list')}${b('ol', '<span class="rte-num">1.</span>', 'Numbered list')}${b('hr', I('hr'), 'Divider')}</div>`;
+  return `<div class="rte-bar" role="toolbar" aria-label="Formatting">${b('h2', 'H1', 'Big heading')}${b('h3', 'H2', 'Heading')}${b('h4', 'H3', 'Small heading')}${b('p', 'Body', 'Body text')}<span class="rte-sep"></span>${b('bold', '<b>B</b>', 'Bold (⌘B)')}${b('color', '<span class="rte-a">A</span>', 'Text color')}${b('ul', I('list'), 'Bulleted list')}${b('ol', '<span class="rte-num">1.</span>', 'Numbered list')}${b('hr', I('hr'), 'Divider')}</div>`;
 }
 function rteArea(id, mdText, placeholder) {
   return `<div class="rte-area" id="${id}" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true" data-placeholder="${esc(placeholder)}">${mdText ? rteHtml(mdText) : ''}</div>`;
@@ -706,7 +708,44 @@ function rteState(area) {
   const on = { bold: !/^h[2-4]$/.test(block) && document.queryCommandState('bold'), ul: document.queryCommandState('insertUnorderedList'), ol: document.queryCommandState('insertOrderedList'), h2: block === 'h2', h3: block === 'h3', h4: block === 'h4' };
   bar.querySelectorAll('[data-rte]').forEach((b) => b.classList.toggle('on', !!on[b.dataset.rte]));
 }
+// Text colors, bright enough to stand out on the dark background
+const TC = { yellow: '#ffd25e', blue: '#6cb6ff', red: '#ff7b72', purple: '#c792ff', green: '#8fe36a' };
+const TC_RGB = Object.fromEntries(Object.entries(TC).map(([k, h]) => [k, [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(',')]));
+function colorName(el) {
+  if (!el || el.nodeType !== 1) return '';
+  const cls = [...el.classList].find((c) => c.startsWith('tc-'));
+  if (cls && TC[cls.slice(3)]) return cls.slice(3);
+  const raw = el.style.color || el.getAttribute('color') || '';
+  if (!raw) return '';
+  if (raw.startsWith('#')) return Object.keys(TC).find((k) => TC[k] === raw.toLowerCase()) || '';
+  const m = raw.match(/(\d+),\s*(\d+),\s*(\d+)/);
+  return m ? Object.keys(TC_RGB).find((k) => TC_RGB[k] === `${m[1]},${m[2]},${m[3]}`) || '' : '';
+}
+function rteColorMenu(area, btn) {
+  const bar = btn.closest('.rte-bar');
+  let menu = bar.querySelector('.rte-colors');
+  if (menu) { menu.remove(); return; }
+  menu = document.createElement('div');
+  menu.className = 'rte-colors';
+  menu.innerHTML = `<button type="button" data-tc="" title="Default"><span class="sw sw-default">A</span>Default</button>${Object.keys(TC).map((k) => `<button type="button" data-tc="${k}" title="${k[0].toUpperCase() + k.slice(1)}"><span class="sw" style="color:${TC[k]}">A</span>${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}`;
+  bar.appendChild(menu);
+  menu.style.left = btn.offsetLeft + 'px';
+}
+function rteColor(area, name) {
+  area.focus();
+  document.execCommand('styleWithCSS', false, true);
+  document.execCommand('foreColor', false, name ? TC[name] : '#e4e4e4');
+  document.execCommand('styleWithCSS', false, false);
+  area.dataset.dirty = '1';
+  area.dispatchEvent(new Event('input', { bubbles: true }));
+}
+document.addEventListener('mousedown', (e) => {
+  const sw = e.target.closest && e.target.closest('.rte-colors [data-tc]');
+  if (sw) { e.preventDefault(); const area = sw.closest('.rte').querySelector('.rte-area'); rteColor(area, sw.dataset.tc); sw.closest('.rte-colors').remove(); return; }
+  if (!(e.target.closest && e.target.closest('.rte-colors, [data-rte="color"]'))) document.querySelectorAll('.rte-colors').forEach((m) => m.remove());
+}, true);
 function rteRun(area, cmd) {
+  if (cmd === 'color') return rteColorMenu(area, area.closest('.rte').querySelector('[data-rte="color"]'));
   area.focus();
   if (cmd === 'bold') document.execCommand('bold');
   else if (cmd === 'ul') document.execCommand('insertUnorderedList');
@@ -749,6 +788,8 @@ function rteMd(root, pasted = false) {
     }
     const inner = inline(c);
     if (BLOCK.test(t)) return '\n' + inner + '\n';
+    const col = (t === 'SPAN' || t === 'FONT') ? colorName(c) : '';
+    if (col && inner.trim() && !/\n/.test(inner)) { const m = inner.match(/^(\s*)(.*?)(\s*)$/s); const core = (t === 'SPAN' && (parseInt(c.style.fontWeight, 10) >= 600)) ? `**${m[2]}**` : m[2]; return `${m[1]}{${col}}${core}{/${col}}${m[3]}`; }
     const bold = t === 'B' || t === 'STRONG' || ((t === 'SPAN' || t === 'A') && (parseInt(c.style.fontWeight, 10) >= 600 || c.style.fontWeight === 'bold'));
     if (bold && inner.trim() && !/\*\*/.test(inner) && !/\n/.test(inner)) { const m = inner.match(/^(\s*)(.*?)(\s*)$/s); return `${m[1]}**${m[2]}**${m[3]}`; }
     if (t === 'A' && /^https:\/\//.test(c.getAttribute('href') || '') && inner.trim()) return `[${inner.trim()}](${c.getAttribute('href')})`;
@@ -1045,12 +1086,31 @@ document.addEventListener('paste', (e) => {
 }, true);
 
 let bodyEnter = false; // fade the saved note in once, right after Save / Cancel
+// Full-screen panel (remembered on this browser) and full-screen doc editing
+let dFull = (() => { try { return localStorage.getItem('library.panelFull') === '1'; } catch { return false; } })();
+function setFull(on) {
+  dFull = on;
+  try { localStorage.setItem('library.panelFull', on ? '1' : '0'); } catch {}
+  $('#drawer').classList.toggle('full', on || $('#drawer').classList.contains('docmode'));
+  const b = $('#drawer [data-d="full"]');
+  if (b) { b.innerHTML = I(on ? 'collapse' : 'expand'); b.title = on ? 'Exit full screen (F)' : 'Full screen (F)'; b.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen'); }
+}
+function enterDoc(it) {
+  editingBody = true;
+  const dr = $('#drawer');
+  dr.classList.add('docmode', 'full');
+  $('#dBody').innerHTML = `<div class="doc-bar"><span class="doc-hint">Editing · Esc saves and closes</span><span class="sp"></span><button class="btn" data-d="cancelbody">Cancel</button><button class="btn primary" data-d="donebody">Save <span class="kbd">⌘↵</span></button></div><div class="rte tall doc-page">${rteBar()}${rteArea('dBodyIn', it.body || '', 'Start writing…')}</div>`;
+  rteEmpty($('#dBodyIn'));
+  dr.scrollTop = 0;
+  $('#dBodyIn').focus();
+}
+function exitDoc() { const dr = $('#drawer'); dr.classList.remove('docmode'); dr.classList.toggle('full', dFull); }
 function renderDetail() {
   const it = byId(openId), dr = $('#drawer');
   if (!it) { closeDetail(); return; }
   const v = it.status === 'vetted', pats = [...new Set(items.map((i) => i.pattern).filter(Boolean))];
   const gal = (it.media || []).map((m, i) => safeSrc(m.url) ? `<div class="gi">${m.kind === 'video' ? `<video src="${safeSrc(m.url)}" ${safeSrc(m.poster) ? `poster="${safeSrc(m.poster)}"` : ''} controls loop muted playsinline></video>` : `<a class="gi-link" href="${esc(isHttps(it.url) ? it.url : safeSrc(m.url))}" target="_blank" rel="noopener" title="${isHttps(it.url) ? 'Open ' + esc(it.source || 'link') : 'Open full size'}"><img src="${safeSrc(m.url)}" alt=""></a>`}<button class="btn" data-rmm="${i}">Remove</button></div>` : '').join('');
-  dr.innerHTML = `<div class="dtop"><span class="meta">${esc(pathOf(it))}</span><div class="dacts"><button class="xbtn" data-d="prev" aria-label="Previous item" title="Previous (K or ↑)">${I('up')}</button><button class="xbtn" data-d="next" aria-label="Next item" title="Next (J or ↓)">${I('down')}</button><span class="dsep"></span>${isHttps(it.url) ? `<a class="btn" href="${esc(it.url)}" target="_blank" rel="noopener">Open ↗</a><button class="btn" data-d="copy" title="Copy link (C)">${I('link')}Copy link</button>` : ''}<button class="btn" data-d="refile">${I('refresh')}Re-file</button><button class="btn danger" data-d="del" aria-label="Delete">${I('trash')}</button><button class="xbtn" data-d="close" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
+  dr.innerHTML = `<div class="dtop"><span class="meta">${esc(pathOf(it))}</span><div class="dacts"><button class="xbtn" data-d="full" aria-label="${dFull ? 'Exit full screen' : 'Full screen'}" title="${dFull ? 'Exit full screen (F)' : 'Full screen (F)'}">${I(dFull ? 'collapse' : 'expand')}</button><button class="xbtn" data-d="prev" aria-label="Previous item" title="Previous (K or ↑)">${I('up')}</button><button class="xbtn" data-d="next" aria-label="Next item" title="Next (J or ↓)">${I('down')}</button><span class="dsep"></span>${isHttps(it.url) ? `<a class="btn" href="${esc(it.url)}" target="_blank" rel="noopener">Open ↗</a><button class="btn" data-d="copy" title="Copy link (C)">${I('link')}Copy link</button>` : ''}<button class="btn" data-d="refile">${I('refresh')}Re-file</button><button class="btn danger" data-d="del" aria-label="Delete">${I('trash')}</button><button class="xbtn" data-d="close" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
   <input class="dtitle" id="dTitle" value="${esc(it.title || '')}" placeholder="Untitled" aria-label="Title">
   <div class="mrow"><div class="seg"><button data-ds="vetted" class="${v ? 'on' : ''}">Vetted</button><button data-ds="review" class="${v ? '' : 'on'}">To review</button></div><button class="btn ${it.star ? 'starred' : ''}" data-d="star">${it.star ? '★ Try soon' : '☆ Try soon'}</button><span class="sp"></span>${it.url ? `<button class="btn" data-d="shot">${I('camera')}New screenshot</button>` : ''}<label class="btn">Add media<input type="file" id="dFiles" multiple accept="image/*,video/*" hidden></label></div>
   ${gal ? `<div class="gal">${gal}</div>` : ''}
@@ -1074,12 +1134,12 @@ function commitBodyEdit() {
 }
 // Moving between items crossfades the panel instead of snapping
 function openDetail(id) {
-  commitBodyEdit();
+  commitBodyEdit(); exitDoc();
   const dr = $('#drawer'), swapping = dr.classList.contains('open') && openId && openId !== id;
-  openId = id; renderDetail(); dr.classList.add('open'); dr.scrollTop = 0;
+  openId = id; renderDetail(); dr.classList.add('open'); dr.classList.toggle('full', dFull); dr.scrollTop = 0;
   if (swapping) { dr.classList.remove('swap'); void dr.offsetWidth; dr.classList.add('swap'); }
 }
-function closeDetail() { commitBodyEdit(); openId = null; $('#drawer').classList.remove('open'); }
+function closeDetail() { commitBodyEdit(); exitDoc(); openId = null; $('#drawer').classList.remove('open'); }
 // Up/down (or J/K) through what's on screen, keeping the card in view
 function stepDetail(d) {
   const list = visible(), i = list.findIndex((x) => x.id === openId), next = list[i + d];
@@ -1385,6 +1445,8 @@ dz.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); dz
 
 const dr = $('#drawer');
 dr.addEventListener('click', async (e) => {
+  // Clicking the note's text opens it full screen to edit (links inside still open)
+  if (openId && !editingBody && e.target.closest('#dBody .md') && !e.target.closest('a')) { const it0 = byId(openId); if (it0) return enterDoc(it0); }
   const b = e.target.closest('button');
   if (!b || !openId) return;
   const it = byId(openId);
@@ -1397,18 +1459,13 @@ dr.addEventListener('click', async (e) => {
   if (d.d === 'del') return deleteItems([it.id]);
   if (d.d === 'copy') return copyLink(it);
   if (d.d === 'prev' || d.d === 'next') return stepDetail(d.d === 'next' ? 1 : -1);
-  if (d.d === 'edit') {
-    editingBody = true;
-    $('#dBody').innerHTML = `<div class="rte tall">${rteBar()}${rteArea('dBodyIn', it.body || '', 'Paste a doc, write notes…')}</div><div class="mrow" style="margin-top:8px"><span class="sp"></span><button class="btn" data-d="cancelbody">Cancel</button><button class="btn primary" data-d="donebody">Save <span class="kbd">⌘↵</span></button></div>`;
-    rteEmpty($('#dBodyIn'));
-    $('#dBodyIn').focus();
-    return;
-  }
+  if (d.d === 'edit') return enterDoc(it);
+  if (d.d === 'full') return setFull(!dFull);
   if (d.d === 'donebody' && rteUploading($('#dBodyIn'))) return toast('One moment, an image is still uploading');
-  if (d.d === 'cancelbody') { editingBody = false; bodyEnter = true; renderDetail(); return; }
+  if (d.d === 'cancelbody') { editingBody = false; bodyEnter = true; exitDoc(); renderDetail(); return; }
   if (d.d === 'donebody') {
     const a = $('#dBodyIn'), v = a.dataset.dirty ? rteMd(a) : it.body || '';
-    editingBody = false; bodyEnter = true;
+    editingBody = false; bodyEnter = true; exitDoc();
     if (v !== (it.body || '')) { save(it.id, { body: v }); toast('Note saved'); } else renderDetail();
     return;
   }
@@ -1455,6 +1512,11 @@ document.addEventListener('keydown', (e) => {
     if (openId && (e.key === 'k' || e.key === 'ArrowUp')) { e.preventDefault(); return stepDetail(-1); }
     if (openId && e.key === 'o') { const it = byId(openId); if (it && isHttps(it.url)) window.open(it.url, '_blank', 'noopener'); return; }
     if (openId && e.key === 'c') return copyLink(byId(openId));
+    if (openId && e.key === 'f') return setFull(!dFull);
+    if (openId && e.key === 'e') { const it = byId(openId); if (it) return enterDoc(it); }
+  }
+  if (e.key === 'Escape' && editingBody && $('#drawer').classList.contains('docmode')) {
+    const b = $('#drawer [data-d="donebody"]'); if (b) { e.preventDefault(); return b.click(); }
   }
   if (e.key === 'Escape') {
     if (!$('#keys').hidden) return closeKeys();
