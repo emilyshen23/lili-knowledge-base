@@ -8,7 +8,7 @@ const P = {
   bulb: 'M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0012 3z', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
   folder: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z', stack: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', chat: 'M4 5h16v11H8l-4 4z',
   pulse: 'M3 12h4l2-6 4 12 2-6h6', pages: 'M5 3h10l4 4v14H5zM15 3v4h4', check: 'M5 12l5 5 9-10', refresh: 'M20 11a8 8 0 10-2.3 5.7M20 4v7h-7',
-  hr: 'M4 12h16', expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', collapse: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z', box: 'M5 5h14v14H5z', chev: 'M9 6l6 6-6 6', home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', shots: 'M4 5h16v14H4zM8 15l3-3 2 2 3-3 4 4M9 9.5h.01',
+  hr: 'M4 12h16', todo: 'M5 5h14v14H5zM8.5 12l2.5 2.5 5-5', expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', collapse: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z', box: 'M5 5h14v14H5z', chev: 'M9 6l6 6-6 6', home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', shots: 'M4 5h16v14H4zM8 15l3-3 2 2 3-3 4 4M9 9.5h.01',
 };
 const I = (n, cls = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${cls}"><path d="${P[n]}"/></svg>`;
 const TYPES = { reference: 'References', resource: 'Resources', person: 'People', idea: 'Ideas', workflow: 'Notes' };
@@ -24,12 +24,15 @@ const isHttps = (u) => /^https:\/\//i.test(u || '');
 const safeSrc = (u) => (typeof u === 'string' && /^(https:\/\/|\/)/.test(u) ? esc(u) : '');
 
 let items = [], folders = [], loaded = false, cfg = { ai: false };
-const st = { view: 'home', star: false, folder: null, pat: null, disc: null, plat: null, tag: null, status: 'any', q: '', sort: 'new' };
+const st = { view: 'home', star: false, todo: false, folder: null, pat: null, disc: null, plat: null, tag: null, status: 'any', q: '', sort: 'new' };
 let collapsed = new Set();
 try { collapsed = new Set(JSON.parse(localStorage.getItem('folders-collapsed') || '[]')); } catch {}
 let sel = new Set(), openId = null, editFolder = null, newFolderParent = null, dragIds = null, staged = [], editingBody = false;
 
 const byId = (id) => items.find((i) => i.id === id);
+// An item lives in its main folder plus any extra folders it was added to
+const inFolders = (it) => [...new Set([it.folder, ...(it.also || [])].filter(Boolean))];
+const inAny = (it, set) => inFolders(it).some((id) => set.has(id));
 const fById = (id) => (id ? folders.find((f) => f.id === id) : null);
 const kids = (p) => folders.filter((f) => (f.parent || '') === (p || '')).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(String(b.name)));
 function desc(id) { const out = new Set([id]); let grew = true; while (grew) { grew = false; for (const f of folders) if (f.parent && out.has(f.parent) && !out.has(f.id)) { out.add(f.id); grew = true; } } return out; }
@@ -201,21 +204,21 @@ function hay(it) { return [it.title, it.summary, it.body, it.alt, it.url, it.pat
 function visible(ignoreTag) {
   const fset = st.folder ? desc(st.folder) : null, words = st.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const r = items.filter((it) =>
-    (st.view === 'all' || st.view === 'home' || (st.view === 'shots' ? it.shot : it.type === st.view)) && (!st.star || it.star) && (!fset || fset.has(it.folder)) && (!st.pat || it.pattern === st.pat) &&
+    (st.view === 'all' || st.view === 'home' || (st.view === 'shots' ? it.shot : it.type === st.view)) && (!st.star || it.star) && (!st.todo || it.todo) && (!fset || inAny(it, fset)) && (!st.pat || it.pattern === st.pat) &&
     (!st.disc || (it.disciplines || []).includes(st.disc)) && (!st.plat || (it.platforms || []).includes(st.plat)) &&
     (ignoreTag || !st.tag || (it.tags || []).includes(st.tag)) && (st.status === 'any' || (it.status || 'review') === st.status) &&
     (!words.length || words.every((w) => hay(it).includes(w))));
   r.sort(st.sort === 'old' ? (a, b) => (a.createdAt || 0) - (b.createdAt || 0) : st.sort === 'az' ? (a, b) => String(a.title || '').localeCompare(String(b.title || '')) : (a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   return r;
 }
-const plainView = () => !st.folder && !st.pat && !st.star;
+const plainView = () => !st.folder && !st.pat && !st.star && !st.todo;
 
 /* ---------- sidebar ---------- */
 const navBtn = (attrs, icon, name, count, on, iconCls = '') => `<button class="nav ${on ? 'on' : ''}" ${attrs}>${I(icon, iconCls)}<span class="nm">${esc(name)}</span>${count != null ? `<span class="ct">${count}</span>` : ''}</button>`;
 function tree(p, d) {
   if (d > 8) return '';
   return kids(p).map((f) => {
-    const ds = desc(f.id), n = items.filter((i) => ds.has(i.folder)).length;
+    const ds = desc(f.id), n = items.filter((i) => inAny(i, ds)).length;
     const hasKids = kids(f.id).length > 0, open = !collapsed.has(f.id);
     const twist = hasKids ? `<button class="twist ${open ? 'open' : ''}" data-twist="${esc(f.id)}" aria-expanded="${open}" aria-label="${open ? 'Collapse' : 'Expand'} ${esc(f.name)}">${I('chev')}</button>` : '';
     const row = editFolder === f.id
@@ -236,9 +239,8 @@ function renderSide() {
   h += navBtn('data-goto="shots"', 'shots', 'Screenshots', items.filter((i) => i.shot).length, plainView() && st.view === 'shots');
   h += navBtn('data-goto="all"', 'grid', 'All items', items.length, plainView() && st.view === 'all' && st.status === 'any');
   // These three are drop targets too: drag cards onto them to star or mark them
-  h += `<div class="dropzone" data-drop="__star">${navBtn('data-star="1"', 'star', 'Try soon', starred, st.star && !st.folder && !st.pat, 'starI')}</div>`;
-  h += `<div class="dropzone" data-drop="__review">${navBtn('data-review="1"', 'inbox', 'To review', rev, plainView() && st.view === 'all' && st.status === 'review')}</div>`;
-  h += `<div class="dropzone" data-drop="__vetted">${navBtn('data-vetted="1"', 'check', 'Vetted', items.filter((i) => i.status === 'vetted').length, plainView() && st.view === 'all' && st.status === 'vetted')}</div>`;
+  h += `<div class="dropzone" data-drop="__todo">${navBtn('data-todo="1"', 'todo', 'To Do', items.filter((i) => i.todo).length, st.todo && !st.folder && !st.pat, 'todoI')}</div>`;
+  h += `<div class="dropzone" data-drop="__star">${navBtn('data-star="1"', 'star', 'Review / Try out', starred, st.star && !st.folder && !st.pat, 'starI')}</div>`;
   h += `<div class="grp">Library</div>`;
   for (const t in TYPES) h += navBtn(`data-view="${t}"`, TICON[t], TYPES[t], c(t), plainView() && st.view === t);
   h += `<div class="grp">Folders<button data-act="newfolder" aria-label="New folder" title="New folder">${I('plus')}</button></div>`;
@@ -277,8 +279,8 @@ function renderHead() {
     document.querySelectorAll('#stSeg button').forEach((b) => b.classList.toggle('on', b.dataset.s === st.status));
     return;
   }
-  $('#title').textContent = f ? f.name : st.pat ? st.pat : st.star ? 'Try soon' : st.view === 'all' ? (st.status === 'review' ? 'To review' : st.status === 'vetted' ? 'Vetted' : 'All items') : TYPES[st.view];
-  $('#sub').textContent = f ? fchain(f.id).map((x) => x.name).join(' / ') : st.pat ? 'Collection, sorted by Claude' : st.star ? 'Starred to try out soon' : st.view !== 'all' ? TSUB[st.view] : st.status === 'review' ? 'Saved for later, not looked through yet' : st.status === 'vetted' ? 'Looked through and worth referencing' : 'Everything in your library';
+  $('#title').textContent = f ? f.name : st.pat ? st.pat : st.todo ? 'To Do' : st.star ? 'Review / Try out' : st.view === 'all' ? (st.status === 'review' ? 'To review' : st.status === 'vetted' ? 'Vetted' : 'All items') : TYPES[st.view];
+  $('#sub').textContent = f ? fchain(f.id).map((x) => x.name).join(' / ') : st.pat ? 'Collection, sorted by Claude' : st.todo ? 'Things to do' : st.star ? 'Things to review or try out' : st.view !== 'all' ? TSUB[st.view] : st.status === 'review' ? 'Saved for later, not looked through yet' : st.status === 'vetted' ? 'Looked through and worth referencing' : 'Everything in your library';
   $('#count').textContent = loaded ? visible().length : '';
   document.querySelectorAll('#stSeg button').forEach((b) => b.classList.toggle('on', b.dataset.s === st.status));
   $('#tagBtn').classList.toggle('primary', !!st.tag);
@@ -303,11 +305,12 @@ function mediaHtml(it) {
 function card(it) {
   const v = it.status === 'vetted', wait = it.state === 'filing', tags = it.tags || [];
   return `<article class="card ${sel.has(it.id) ? 'picked' : ''}" data-id="${esc(it.id)}" draggable="${canEdit()}" tabindex="0" aria-label="${esc(it.title || 'Untitled')}">
-  <div class="path">${it.star ? '<span class="st" title="Try soon">★</span>' : ''}${v ? '<span class="sq" title="Vetted"></span>' : ''}<span title="${esc(pathOf(it))}">${esc(pathOf(it).split('/').slice(-2).join('/'))}</span></div>
+  <div class="path">${it.todo ? '<span class="td" title="To Do">☐</span>' : ''}${it.star ? '<span class="st" title="Review / Try out">★</span>' : ''}<span title="${esc(pathOf(it))}">${esc(pathOf(it).split('/').slice(-2).join('/'))}</span></div>
   <div class="acts">
+    <button data-a="move" class="act-word" title="Move to another folder">${I('folder')}Move</button>
     <button data-a="pick" title="Select" aria-label="Select">${I('box')}</button>
-    <button data-a="star" class="${it.star ? 'on' : ''}" title="${it.star ? 'Remove from Try soon' : 'Try soon'}" aria-label="${it.star ? 'Remove from Try soon' : 'Add to Try soon'}">${I('star')}</button>
-    <button data-a="vet" title="${v ? 'Move to To review' : 'Mark vetted'}" aria-label="${v ? 'Move to To review' : 'Mark vetted'}">${I(v ? 'inbox' : 'check')}</button>
+    <button data-a="todo" class="${it.todo ? 'on' : ''}" title="${it.todo ? 'Remove from To Do' : 'Add to To Do'}" aria-label="${it.todo ? 'Remove from To Do' : 'Add to To Do'}">${I('todo')}</button>
+    <button data-a="star" class="${it.star ? 'on' : ''}" title="${it.star ? 'Remove from Review / Try out' : 'Review / Try out'}" aria-label="${it.star ? 'Remove from Review / Try out' : 'Add to Review / Try out'}">${I('star')}</button>
     ${isHttps(it.url) ? `<button data-a="copy" title="Copy link" aria-label="Copy link">${I('link')}</button>` : ''}
     <button data-a="refile" title="Re-file with Claude" aria-label="Re-file with Claude">${I('refresh')}</button>
     <button data-a="del" title="Delete" aria-label="Delete">${I('trash')}</button>
@@ -354,8 +357,8 @@ const newestFirst = (a, b) => (b.star ? 1 : 0) - (a.star ? 1 : 0) || (b.createdA
 function renderHome() {
   const shots = items.filter((i) => i.shot).sort(newestFirst);
   const cardFor = (f) => {
-    const ds = desc(f.id), inside = items.filter((i) => ds.has(i.folder)).sort(newestFirst);
-    const subs = kids(f.id).map((k) => { const n = items.filter((i) => desc(k.id).has(i.folder)).length; return `<button data-open-folder="${esc(k.id)}">${esc(k.name)}<span>${n}</span></button>`; }).join('');
+    const ds = desc(f.id), inside = items.filter((i) => inAny(i, ds)).sort(newestFirst);
+    const subs = kids(f.id).map((k) => { const n = items.filter((i) => inAny(i, desc(k.id))).length; return `<button data-open-folder="${esc(k.id)}">${esc(k.name)}<span>${n}</span></button>`; }).join('');
     const hasPics = inside.some(thumbOf);
     const list = hasPics ? '' : inside.length ? `<ul class="flist">${inside.slice(0, 3).map((i) => `<li>${esc(i.title || 'Untitled')}</li>`).join('')}</ul>` : '<p class="hint">None</p>';
     return `<article class="fcard" data-open-folder="${esc(f.id)}" tabindex="0">${folderArt(inside)}<div class="fbody"><div class="frow"><h3>${esc(f.name)}</h3><span class="ct">${inside.length}</span></div>${list}${subs ? `<div class="fsubs">${subs}</div>` : ''}</div></article>`;
@@ -378,7 +381,7 @@ function shotTile(it) {
   ${it.star ? '<span class="shot-star">★</span>' : ''}
   <div class="acts">
     <button data-a="pick" title="Select" aria-label="Select">${I('box')}</button>
-    <button data-a="star" class="${it.star ? 'on' : ''}" title="Try soon" aria-label="Try soon">${I('star')}</button>
+    <button data-a="star" class="${it.star ? 'on' : ''}" title="Review / Try out" aria-label="Review / Try out">${I('star')}</button>
     <button data-a="del" title="Delete" aria-label="Delete">${I('trash')}</button>
   </div>
   ${it.title || tags.length ? `<figcaption>${it.title ? `<b>${esc(it.title)}</b>` : ''}${tags.length ? `<span>${tags.slice(0, 5).map(esc).join(' · ')}</span>` : ''}</figcaption>` : ''}
@@ -407,18 +410,17 @@ function renderBulk() {
   document.body.classList.toggle('selecting', sel.size > 0);
   $('#bulk').classList.toggle('on', sel.size > 0);
   $('#bulkN').textContent = `${sel.size} selected`;
-  $('#bulkMove').innerHTML = folderOpts(null, '<option value="__">Move to folder…</option><option value="">No folder</option>');
 }
 function busyInDrawer() { const a = document.activeElement; return a && $('#drawer').contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName); }
 function renderAll() { renderSide(); renderHead(); renderFacets(); renderGrid(); renderBulk(); if (openId && !busyInDrawer() && !editingBody) renderDetail(); }
 function setHash() {
-  const h = st.star ? 'try-soon' : st.status === 'review' && st.view === 'all' ? 'to-review' : st.view === 'home' ? '' : st.view === 'shots' ? 'screenshots' : st.view;
+  const h = st.todo ? 'to-do' : st.star ? 'try-soon' : st.status === 'review' && st.view === 'all' ? 'to-review' : st.view === 'home' ? '' : st.view === 'shots' ? 'screenshots' : st.view;
   try { history.replaceState(null, '', h ? '#' + h : location.pathname + location.search); } catch {}
 }
 function readHash() {
   const h = location.hash.slice(1);
-  Object.assign(st, { view: 'home', star: false, status: 'any', folder: null, pat: null });
-  if (h === 'to-review') { st.view = 'all'; st.status = 'review'; } else if (h === 'try-soon') { st.view = 'all'; st.star = true; } else if (h === 'screenshots') st.view = 'shots'; else if (h === 'all' || TYPES[h]) st.view = h;
+  Object.assign(st, { view: 'home', star: false, todo: false, status: 'any', folder: null, pat: null });
+  if (h === 'to-review') { st.view = 'all'; st.status = 'review'; } else if (h === 'try-soon') { st.view = 'all'; st.star = true; } else if (h === 'to-do') { st.view = 'all'; st.todo = true; } else if (h === 'screenshots') st.view = 'shots'; else if (h === 'all' || TYPES[h]) st.view = h;
 }
 
 /* ---------- uploads ---------- */
@@ -490,7 +492,7 @@ async function createItem(g, opts) {
     url: g.url, body: g.body, type, typeLocked: opts.type !== 'auto',
     ...(opts.title ? { title: opts.title, titleLocked: true } : {}),
     folder: opts.folder === 'auto' ? '' : opts.folder, folderLocked: opts.folder !== 'auto',
-    status: opts.vetted ? 'vetted' : 'review', star: opts.star, shot: !!opts.shot, media,
+    status: opts.vetted ? 'vetted' : 'review', star: opts.star, todo: !!opts.todo, shot: !!opts.shot, media,
   } });
   setItem(r.item);
   renderAll();
@@ -498,6 +500,21 @@ async function createItem(g, opts) {
   if (r.item.state === 'filing') enqueue('enrich', r.item.id);
   return r.item;
 }
+// A small "are you sure" dialog; resolves true when confirmed
+function ask(title, body, ok = 'Delete') {
+  return new Promise((resolve) => {
+    const box = $('#askBox');
+    $('#askH').textContent = title; $('#askP').textContent = body;
+    box.querySelector('[data-ask="yes"]').textContent = ok;
+    box.hidden = false;
+    setTimeout(() => box.querySelector('[data-ask="no"]').focus(), 0);
+    const done = (v) => { box.onclick = null; document.removeEventListener('keydown', key, true); fadeOut(box, () => { box.hidden = true; }); resolve(v); };
+    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); done(false); } };
+    document.addEventListener('keydown', key, true);
+    box.onclick = (e) => { const b = e.target.closest('[data-ask]'); if (b) done(b.dataset.ask === 'yes'); else if (e.target === box) done(false); };
+  });
+}
+const askDelete = (list) => ask(list.length > 1 ? `Delete ${list.length} items?` : 'Delete this item?', list.length > 1 ? 'They’ll be removed from your library. You can undo for a few seconds.' : `“${(list[0] && list[0].title) || 'Untitled'}” will be removed from your library. You can undo for a few seconds.`);
 // Deleting hides items straight away and gives you 6 seconds to Undo before it's for good
 let pendingDel = null;
 function commitDeletes() {
@@ -529,10 +546,67 @@ addEventListener('pagehide', () => {
   pendingDel = null;
 });
 function moveItems(ids, folder) {
-  for (const id of ids) save(id, { folder, folderLocked: true });
+  for (const id of ids) save(id, { folder, also: [], folderLocked: true });
   const f = fById(folder);
   toast(`Moved ${ids.length > 1 ? ids.length + ' items ' : ''}to ${f ? f.name : 'no folder'}`);
 }
+
+// Add to another folder without leaving the current one(s)
+function addToFolder(ids, fid) {
+  for (const id of ids) {
+    const it = byId(id);
+    if (!it || inFolders(it).includes(fid)) continue;
+    if (!it.folder) save(id, { folder: fid, folderLocked: true });
+    else save(id, { also: [...(it.also || []), fid], folderLocked: true });
+  }
+  const f = fById(fid);
+  toast(`Also added to ${f ? f.name : 'folder'}`);
+}
+function removeFromFolder(id, fid) {
+  const it = byId(id);
+  if (!it) return;
+  const also = (it.also || []).filter((x) => x !== fid);
+  if (it.folder === fid) save(id, { folder: also[0] || '', also: also.slice(1), folderLocked: true });
+  else save(id, { also });
+  const f = fById(fid);
+  toast(`Removed from ${f ? f.name : 'folder'}`);
+}
+/* One "Move to" menu for cards, the item panel and selections: every folder (indented
+   under its parent), a quick search, and one click to move. */
+function openMoveMenu(anchor, ids, after) {
+  closeMoveMenu();
+  const one = ids.length === 1 ? byId(ids[0]) : null, cur = one ? one.folder || '' : null, inSet = new Set(one ? inFolders(one) : []);
+  const rows = [];
+  const walk = (p, d) => { if (d > 8) return; for (const f of kids(p)) { rows.push({ id: f.id, name: f.name, d, path: fchain(f.id).map((x) => x.name).join(' / ') }); walk(f.id, d + 1); } };
+  walk('', 0);
+  const m = document.createElement('div');
+  m.className = 'move-menu';
+  m.setAttribute('role', 'dialog');
+  m.innerHTML = `<div class="move-h">Move ${ids.length > 1 ? ids.length + ' items' : ''} to</div><input class="field move-q" placeholder="Search folders" aria-label="Search folders"><div class="move-list" role="listbox"><button type="button" class="move-i ${cur === '' ? 'on' : ''}" data-move="" role="option">${I('box')}<span>No folder</span></button>${rows.map((r) => `<div class="move-row" data-path="${esc(r.path.toLowerCase())}" style="--d:${r.d}"><button type="button" class="move-i ${inSet.has(r.id) ? 'on' : ''}" data-move="${esc(r.id)}" role="option" title="Move here">${I('folder')}<span>${esc(r.name)}</span>${inSet.has(r.id) ? '<em>✓ In here</em>' : ''}</button>${inSet.has(r.id) ? (one && inSet.size > 1 ? `<button type="button" class="move-add rm" data-unfile="${esc(r.id)}" title="Take it out of this folder">Remove</button>` : '') : `<button type="button" class="move-add" data-also="${esc(r.id)}" title="Keep it where it is and also add it here">+ Also add</button>`}</div>`).join('')}</div><p class="move-tip">Click a folder to move it there. “+ Also add” keeps it in its current folder too.</p>`;
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect(), w = 280;
+  m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px';
+  const below = r.bottom + 6, h = Math.min(420, innerHeight - 16);
+  m.style.top = (below + h > innerHeight ? Math.max(8, r.top - 6 - Math.min(h, m.offsetHeight)) : below) + 'px';
+  const q = m.querySelector('.move-q');
+  q.addEventListener('input', () => { const t = q.value.trim().toLowerCase(); m.querySelectorAll('.move-row[data-path]').forEach((b) => { b.hidden = t && !b.dataset.path.includes(t); }); });
+  q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const b = q.value ? m.querySelector('.move-row:not([hidden]) [data-move]') : null; if (b) b.click(); } if (e.key === 'Escape') { e.stopPropagation(); closeMoveMenu(); } });
+  m.addEventListener('click', (e) => {
+    const al = e.target.closest('[data-also]'), un = e.target.closest('[data-unfile]');
+    if (al) { closeMoveMenu(); addToFolder(ids, al.dataset.also); if (after) after(); return; }
+    if (un) { closeMoveMenu(); removeFromFolder(ids[0], un.dataset.unfile); return; }
+    const b = e.target.closest('[data-move]');
+    if (!b) return;
+    closeMoveMenu();
+    if (cur !== null && b.dataset.move === cur) return;
+    moveItems(ids, b.dataset.move);
+    if (after) after();
+  });
+  setTimeout(() => q.focus(), 0);
+}
+function closeMoveMenu() { document.querySelectorAll('.move-menu').forEach((m) => m.remove()); }
+document.addEventListener('mousedown', (e) => { if (!(e.target.closest && e.target.closest('.move-menu, [data-a="move"], [data-d="move"], [data-b="move"]'))) closeMoveMenu(); }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.move-menu')) { e.stopImmediatePropagation(); closeMoveMenu(); } }, true);
 
 /* ---------- folders ---------- */
 async function addFolder(name, parent) {
@@ -595,14 +669,14 @@ function saveDraft() {
     const has = $('#aTitle').value.trim() || $('#aLinks').value.trim() || $('#aText').textContent.trim();
     try {
       if (!has) { localStorage.removeItem(DRAFT_KEY); $('#aDraftNote').textContent = ''; return; }
-      localStorage.setItem(DRAFT_KEY, JSON.stringify({ title: $('#aTitle').value, links: $('#aLinks').value, html: $('#aText').innerHTML, type: addPick.type, folder: addPick.folder, vet: isTog('#aVet'), star: isTog('#aStar'), at: Date.now() }));
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ title: $('#aTitle').value, links: $('#aLinks').value, html: $('#aText').innerHTML, ls: $('#aText').dataset.ls || '', type: addPick.type, folder: addPick.folder, star: isTog('#aStar'), todo: isTog('#aTodo'), at: Date.now() }));
       $('#aDraftNote').textContent = 'Draft saved';
     } catch {}
   }, 300);
 }
 function clearDraft() { clearTimeout(draftT); try { localStorage.removeItem(DRAFT_KEY); } catch {} $('#aDraftNote').textContent = ''; }
 function resetAdd() {
-  $('#aTitle').value = ''; $('#aLinks').value = ''; $('#aText').innerHTML = ''; rteEmpty($('#aText')); $('#aTextWrap').classList.remove('long'); addPick.type = TYPES[st.view] ? st.view : 'auto'; setTog('#aVet', false); setTog('#aStar', st.star); $('#aLinks').style.height = '';
+  $('#aTitle').value = ''; $('#aLinks').value = ''; $('#aText').innerHTML = ''; delete $('#aText').dataset.ls; rteEmpty($('#aText')); $('#aTextWrap').classList.remove('long'); addPick.type = TYPES[st.view] ? st.view : 'auto'; setTog('#aStar', st.star); setTog('#aTodo', st.todo); $('#aLinks').style.height = '';
   staged.forEach((s) => URL.revokeObjectURL(s.url)); staged = [];
   addPick.folder = st.folder || (cfg.ai ? 'auto' : '');
   $('#aDraftNote').textContent = '';
@@ -616,10 +690,11 @@ function openAdd(o = {}) {
       $('#aTitle').value = d.title || ''; $('#aLinks').value = d.links || '';
       // The draft is our own markdown-rendered HTML; run it through the same cleaner as a paste
       $('#aText').innerHTML = d.html ? rteHtml(rteMd(new DOMParser().parseFromString(d.html, 'text/html').body)) : '';
+      if (d.ls) $('#aText').dataset.ls = d.ls; else delete $('#aText').dataset.ls;
       rteEmpty($('#aText'));
       if (d.type) addPick.type = d.type;
       if (d.folder !== undefined && (d.folder === '' || d.folder === 'auto' || fById(d.folder))) addPick.folder = d.folder;
-      setTog('#aVet', !!d.vet); setTog('#aStar', !!d.star);
+      setTog('#aStar', !!d.star); setTog('#aTodo', !!d.todo);
       $('#aDraftNote').innerHTML = 'Draft restored · <button type="button" class="link" id="aDraftClear">Clear</button>';
     }
     $('#aTextWrap').querySelectorAll('.rte-btn.on').forEach((b) => b.classList.remove('on'));
@@ -648,14 +723,14 @@ function requestCloseAdd() {
   $('#aConfirm').hidden = false;
   setTimeout(() => $('#aConfirm [data-conf="keep"]').focus(), 0);
 }
-// Vetted / Try soon are on-off switches
+// Vetted / Review / Try out are on-off switches
 const setTog = (sel, on) => $(sel).setAttribute('aria-checked', on ? 'true' : 'false');
 const isTog = (sel) => $(sel).getAttribute('aria-checked') === 'true';
 async function submitAdd() {
   const raw = $('#aLinks').value.trim(), links = raw.split(/\s+/).filter((s) => /^https?:\/\/\S+\.\S+/i.test(s));
   const text = rteMd($('#aText')), files = staged.map((s) => s.file), title = $('#aTitle').value.trim();
   // A typed title names a single item; with several links each keeps its own
-  const opts = { type: addPick.type, folder: addPick.folder, vetted: isTog('#aVet'), star: isTog('#aStar'), title: links.length > 1 ? '' : title };
+  const opts = { type: addPick.type, folder: addPick.folder, vetted: false, star: isTog('#aStar'), todo: isTog('#aTodo'), title: links.length > 1 ? '' : title };
   if (raw && !links.length && !text && !files.length) return toast('That doesn’t look like a link');
   if (rteUploading($('#aText'))) return toast('One moment, an image is still uploading');
   if (!links.length && !files.length && !text && !title) return toast('Add a title, a link, a file or some text');
@@ -692,10 +767,10 @@ function urlKey(u) {
 }
 const findDup = (u) => { const k = urlKey(u); return items.find((i) => i.url && urlKey(i.url) === k); };
 const linksIn = (t) => [...new Set(String(t || '').split(/\s+/).filter((s) => /^https?:\/\/\S+\.\S+/i.test(s)))];
-// Lands wherever you are: the open folder, Try soon, or Vetted
+// Lands wherever you are: the open folder, Review / Try out, or Vetted
 async function quickSave(links) {
   if (!canEdit()) return viewOnly();
-  return quickSaveWith(links, { type: 'auto', folder: st.folder || (cfg.ai ? 'auto' : ''), vetted: st.status === 'vetted', star: st.star });
+  return quickSaveWith(links, { type: 'auto', folder: st.folder || (cfg.ai ? 'auto' : ''), vetted: st.status === 'vetted', star: st.star, todo: st.todo });
 }
 async function quickSaveWith(links, opts) {
   const fresh = links.filter((u) => !findDup(u));
@@ -714,8 +789,16 @@ async function quickSaveWith(links, opts) {
 /* ---------- detail drawer ---------- */
 // {red}text{/red} → colored text (only the palette colors)
 const colorize = (h) => h.replace(/\{(yellow|blue|red|purple|green)\}(.+?)\{\/\1\}/g, '<span class="tc-$1">$2</span>');
+// Inline formatting: images, code, bold, links, colors (input is escaped first)
+function mdInline(s) {
+  return colorize(esc(s).replace(/!\[([^\]]*)\]\(((?:https:\/\/|\/)[^\s)]+)\)(?:\{width=(\d{2,4})\})?/g, (m, alt, url, w) => `<img class="nimg" src="${url}" alt="${alt}"${w ? ` style="width:${w}px"` : ''} draggable="false" loading="lazy">`).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>'));
+}
+// A note's line spacing is saved as its first line: ::spacing 1.5
+function spacingOf(src) { const m = String(src || '').match(/^::spacing (1|1\.15|1\.5|2)\s*(\n|$)/); return m ? m[1] : ''; }
+function stripSpacing(src) { return String(src || '').replace(/^::spacing [\d.]+\s*(\n|$)/, ''); }
 function md(src) {
-  const inl = (s) => colorize(esc(s).replace(/!\[([^\]]*)\]\(((?:https:\/\/|\/)[^\s)]+)\)(?:\{width=(\d{2,4})\})?/g, (m, alt, url, w) => `<img class="nimg" src="${url}" alt="${alt}"${w ? ` style="width:${w}px"` : ''} draggable="false" loading="lazy">`).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>'));
+  src = stripSpacing(src);
+  const inl = mdInline;
   let out = '', code = false, buf = [];
   const stack = []; // open lists, innermost last: { type, level }
   const closeAll = () => { while (stack.length) out += `</li></${stack.pop().type}>`; };
@@ -752,10 +835,11 @@ function md(src) {
    Markdown shortcuts work too: "# ", "## ", "### ", "- ", "1. " and "--- " at the start of a line. */
 function rteBar() {
   const b = (cmd, label, tip) => `<button type="button" class="rte-btn" data-rte="${cmd}" title="${tip}" aria-label="${tip}">${label}</button>`;
-  return `<div class="rte-bar" role="toolbar" aria-label="Formatting">${b('h2', 'H1', 'Big heading')}${b('h3', 'H2', 'Heading')}${b('h4', 'H3', 'Small heading')}${b('p', 'Body', 'Body text')}<span class="rte-sep"></span>${b('bold', '<b>B</b>', 'Bold (⌘B)')}${b('color', '<span class="rte-a">A</span>', 'Text color')}${b('ul', I('list'), 'Bulleted list')}${b('ol', '<span class="rte-num">1.</span>', 'Numbered list')}${b('hr', I('hr'), 'Divider')}</div>`;
+  return `<div class="rte-bar" role="toolbar" aria-label="Formatting">${b('h2', 'H1', 'Big heading')}${b('h3', 'H2', 'Heading')}${b('h4', 'H3', 'Small heading')}${b('p', 'Body', 'Body text')}<span class="rte-sep"></span>${b('bold', '<b>B</b>', 'Bold (⌘B)')}${b('color', '<span class="rte-a">A</span>', 'Text color')}${b('spacing', '<span class="rte-ls">↕</span>', 'Line spacing')}${b('ul', I('list'), 'Bulleted list')}${b('ol', '<span class="rte-num">1.</span>', 'Numbered list')}${b('hr', I('hr'), 'Divider')}</div>`;
 }
 function rteArea(id, mdText, placeholder) {
-  return `<div class="rte-area" id="${id}" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true" data-placeholder="${esc(placeholder)}">${mdText ? rteHtml(mdText) : ''}</div>`;
+  const ls = spacingOf(mdText);
+  return `<div class="rte-area" id="${id}" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true"${ls ? ` data-ls="${ls}"` : ''} data-placeholder="${esc(placeholder)}">${mdText ? rteHtml(mdText) : ''}</div>`;
 }
 function rteEmpty(area) { area.classList.toggle('is-empty', !area.textContent.trim() && !area.querySelector('hr,li,img')); }
 function rteState(area) {
@@ -833,7 +917,33 @@ function rteSetBlock(area, tag) {
     nr.selectNodeContents(nb); nr.collapse(false); s.removeAllRanges(); s.addRange(nr);
   }
 }
+// Line spacing for the whole note: Single, 1.15 (default), 1.5, Double
+function rteSpacingMenu(area, btn) {
+  const bar = btn.closest('.rte-bar');
+  let menu = bar.querySelector('.rte-spacing');
+  if (menu) { menu.remove(); return; }
+  document.querySelectorAll('.rte-colors').forEach((m) => m.remove());
+  const cur = area.dataset.ls || '1.15';
+  menu = document.createElement('div');
+  menu.className = 'rte-colors rte-spacing';
+  menu.innerHTML = [['1', 'Single'], ['1.15', '1.15 (default)'], ['1.5', '1.5'], ['2', 'Double']].map(([v, l]) => `<button type="button" data-ls="${v}" class="${v === cur ? 'on' : ''}"><span class="sw">${v === cur ? '✓' : ''}</span>${l}</button>`).join('');
+  bar.appendChild(menu);
+  menu.style.left = btn.offsetLeft + 'px';
+}
+document.addEventListener('mousedown', (e) => {
+  const o = e.target.closest && e.target.closest('.rte-spacing [data-ls]');
+  if (o) {
+    e.preventDefault();
+    const area = o.closest('.rte').querySelector('.rte-area');
+    if (o.dataset.ls === '1.15') delete area.dataset.ls; else area.dataset.ls = o.dataset.ls;
+    o.closest('.rte-spacing').remove();
+    area.dataset.dirty = '1'; area.dispatchEvent(new Event('input', { bubbles: true }));
+    return;
+  }
+  if (!(e.target.closest && e.target.closest('.rte-spacing, [data-rte="spacing"]'))) document.querySelectorAll('.rte-spacing').forEach((m) => m.remove());
+}, true);
 function rteRun(area, cmd) {
+  if (cmd === 'spacing') return rteSpacingMenu(area, area.closest('.rte').querySelector('[data-rte="spacing"]'));
   if (cmd === 'color') return rteColorMenu(area, area.closest('.rte').querySelector('[data-rte="color"]'));
   area.focus();
   if (cmd === 'bold') document.execCommand('bold');
@@ -874,7 +984,7 @@ function rteMd(root, pasted = false) {
       const src = c.getAttribute('src') || '';
       if (!/^(https:\/\/|\/)/.test(src)) return '';
       const w = parseInt(c.style.width, 10) || 0;
-      return `\n![${(c.getAttribute('alt') || '').replace(/[\[\]\n]/g, '')}](${src})${w ? `{width=${w}}` : ''}\n`;
+      return `![${(c.getAttribute('alt') || '').replace(/[\[\]\n]/g, '')}](${src})${w ? `{width=${w}}` : ''}`;
     }
     const inner = inline(c);
     if (BLOCK.test(t)) return '\n' + inner + '\n';
@@ -928,7 +1038,9 @@ function rteMd(root, pasted = false) {
     flush(base);
   };
   walk(root);
-  return out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\s+$/g, '');
+  const text = out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\s+$/g, '');
+  const ls = !pasted && root.dataset && root.dataset.ls;
+  return ls && ls !== '1.15' ? `::spacing ${ls}\n${text}` : text;
 }
 // "- " / "1. " / "# " / "--- " at the start of a line become a list, heading or divider
 function rteShortcut(e, area) {
@@ -962,7 +1074,7 @@ document.addEventListener('click', (e) => { const b = e.target.closest && e.targ
    handles: hover to see them, drag either side to resize, or click for sizes. */
 const IMG_SIZES = [['S', 0.25], ['M', 0.5], ['L', 0.75], ['Full', 1]];
 function imgWrap(img) {
-  return `<span class="img-wrap" contenteditable="false">${img}<span class="img-h l" data-ui="1" title="Drag to resize"></span><span class="img-h r" data-ui="1" title="Drag to resize"></span><span class="img-bar" data-ui="1">${IMG_SIZES.map(([l, f]) => `<button type="button" data-imgw="${f}">${l}</button>`).join('')}<button type="button" data-imgdel title="Remove image">${I('trash')}</button></span></span>`;
+  return `<span class="img-wrap" contenteditable="false" draggable="true">${img}<span class="img-h l" data-ui="1" title="Drag to resize"></span><span class="img-h r" data-ui="1" title="Drag to resize"></span><span class="img-bar" data-ui="1">${IMG_SIZES.map(([l, f]) => `<button type="button" data-imgw="${f}">${l}</button>`).join('')}<button type="button" data-imgdel title="Remove image">${I('trash')}</button></span></span>`;
 }
 // md() output for the editor: every image gets its handles
 const rteHtml = (mdText) => md(mdText).replace(/<img class="nimg"[^>]*>/g, imgWrap);
@@ -1007,6 +1119,7 @@ function rteWrapImgs(area) {
     const tpl = document.createElement('template'); tpl.innerHTML = imgWrap('');
     const wrap = tpl.content.firstElementChild;
     img.replaceWith(wrap); wrap.prepend(img);
+    wrap.draggable = true;
   });
 }
 // Where a drop lands: inside the bullet under the pointer (after its text, before any
@@ -1038,6 +1151,38 @@ document.addEventListener('paste', (e) => {
   e.preventDefault(); e.stopImmediatePropagation();
   rteAddImages(a, files);
 }, true);
+// Drag an image to a new spot in the note; the caret shows where it will land
+let dragImg = null;
+document.addEventListener('dragstart', (e) => {
+  const w = e.target.closest && e.target.closest('.rte-area .img-wrap');
+  if (!w) return;
+  if (e.target.closest('[data-ui]')) { e.preventDefault(); return; }
+  dragImg = w; w.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', '');
+}, true);
+document.addEventListener('dragend', () => { if (dragImg) dragImg.classList.remove('dragging'); dragImg = null; }, true);
+document.addEventListener('dragover', (e) => {
+  if (!dragImg) return;
+  const a = e.target.closest && e.target.closest('.rte-area');
+  if (!a || a !== dragImg.closest('.rte-area')) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+  const r = document.caretRangeFromPoint && document.caretRangeFromPoint(e.clientX, e.clientY);
+  if (r && !dragImg.contains(r.startContainer)) { const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+}, true);
+document.addEventListener('drop', (e) => {
+  if (!dragImg) return;
+  const a = e.target.closest && e.target.closest('.rte-area');
+  const w = dragImg; dragImg = null; w.classList.remove('dragging');
+  if (!a || a !== w.closest('.rte-area')) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const r = document.caretRangeFromPoint && document.caretRangeFromPoint(e.clientX, e.clientY);
+  if (!r || w.contains(r.startContainer)) return;
+  r.insertNode(w);
+  const after = document.createRange(); after.setStartAfter(w); after.collapse(true);
+  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(after);
+  a.dataset.dirty = '1'; a.dispatchEvent(new Event('input', { bubbles: true }));
+}, true);
 const imgChanged = (wrap) => { const a = wrap.closest('.rte-area'); if (a) { a.dataset.dirty = '1'; a.dispatchEvent(new Event('input', { bubbles: true })); } };
 const imgRoom = (wrap) => Math.max(80, (wrap.parentElement || wrap).clientWidth - 4);
 function selectImg(wrap) { document.querySelectorAll('.img-wrap.sel').forEach((w) => w !== wrap && w.classList.remove('sel')); if (wrap) wrap.classList.add('sel'); }
@@ -1051,7 +1196,14 @@ document.addEventListener('click', (e) => {
   if (!b) return;
   e.preventDefault();
   const wrap = b.closest('.img-wrap'), img = wrap.querySelector('img');
-  if (b.dataset.imgdel !== undefined) { const a = wrap.closest('.rte-area'); wrap.remove(); if (a) { a.dataset.dirty = '1'; a.dispatchEvent(new Event('input', { bubbles: true })); } return; }
+  if (b.dataset.imgdel !== undefined) {
+    ask('Remove this image?', 'It will be taken out of this note.', 'Remove').then((ok) => {
+      if (!ok) return;
+      const a = wrap.closest('.rte-area'); wrap.remove();
+      if (a) { a.dataset.dirty = '1'; a.dispatchEvent(new Event('input', { bubbles: true })); }
+    });
+    return;
+  }
   img.style.width = Math.round(imgRoom(wrap) * +b.dataset.imgw) + 'px';
   imgChanged(wrap);
 });
@@ -1158,6 +1310,7 @@ document.addEventListener('focusin', (e) => { const a = e.target.closest && e.ta
 document.addEventListener('input', (e) => {
   const a = e.target.closest && e.target.closest('.rte-area');
   if (!a) return;
+  if (a.id === 'dBodyIn') refreshDocToc();
   a.dataset.dirty = '1'; rteEmpty(a);
   const wrap = a.closest('.rte.add');
   if (wrap) wrap.classList.toggle('long', a.textContent.length > 300);
@@ -1170,10 +1323,51 @@ document.addEventListener('paste', (e) => {
   e.preventDefault(); e.stopImmediatePropagation();
   const html = e.clipboardData.getData('text/html'), text = e.clipboardData.getData('text/plain');
   const mdText = html ? rteMd(new DOMParser().parseFromString(html, 'text/html').body, true) : text;
-  document.execCommand('insertHTML', false, rteHtml(mdText) || esc(text));
+  const lines = stripSpacing(mdText).split('\n').filter((l) => l.trim());
+  const sel = getSelection(), at = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
+  const li = at && at.closest('li'), inList = li && a.contains(li);
+  const block = (l) => /^\s*([-*•◦▪]\s|\d+[.)]\s|#{1,3}\s|-{3,}\s*$|```)/.test(l);
+  const clean = (l) => l.trim().replace(/^([-*•◦▪]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+|#{1,3}\s+)/, '');
+  if (inList && lines.length) {
+    // First line joins the bullet you're on; the rest become bullets right after it
+    document.execCommand('insertHTML', false, mdInline(clean(lines[0])));
+    let prev = li;
+    for (const l of lines.slice(1)) { const n = document.createElement('li'); n.innerHTML = mdInline(clean(l)) || '<br>'; prev.after(n); prev = n; }
+    if (prev !== li) { const r = document.createRange(); r.selectNodeContents(prev); r.collapse(false); sel.removeAllRanges(); sel.addRange(r); }
+  } else if (lines.length === 1 && !block(lines[0])) {
+    document.execCommand('insertHTML', false, mdInline(lines[0].trim())); // one line stays on the line you're on
+  } else {
+    document.execCommand('insertHTML', false, rteHtml(mdText) || esc(text));
+  }
   rteWrapImgs(a);
   a.dataset.dirty = '1'; rteEmpty(a);
 }, true);
+
+// Table of contents for a note: one entry per heading, indented by size; click to jump
+function tocHtml(body) {
+  const hs = stripSpacing(body).split('\n').map((l) => l.match(/^\s*(#{1,3})\s+(.*)/)).filter(Boolean);
+  if (hs.length < 2) return '';
+  return `<nav class="toc" aria-label="Contents"><div class="toc-h">Contents</div>${hs.map((m, i) => `<button type="button" class="toc-i l${m[1].length}" data-toc="${i}">${mdInline(m[2]).replace(/<[^>]+>/g, '') || 'Untitled'}</button>`).join('')}</nav>`;
+}
+function docTocHtml(area) {
+  const hs = [...area.querySelectorAll('h2, h3, h4')].filter((h) => h.textContent.trim());
+  if (hs.length < 2) return '';
+  return `<div class="toc-h">Contents</div>${hs.map((h, i) => `<button type="button" class="toc-i l${+h.tagName[1] - 1}" data-toc="${i}">${esc(h.textContent.trim())}</button>`).join('')}`;
+}
+let tocT;
+function refreshDocToc() {
+  clearTimeout(tocT);
+  tocT = setTimeout(() => { const a = $('#dBodyIn'), t = $('#docToc'); if (a && t) { t.innerHTML = docTocHtml(a); t.hidden = !t.innerHTML; } }, 250);
+}
+function jumpToHeading(i) {
+  const inDoc = $('#drawer').classList.contains('docmode') && $('#dBodyIn');
+  const hs = inDoc ? [...$('#dBodyIn').querySelectorAll('h2, h3, h4')].filter((h) => h.textContent.trim()) : [...$('#drawer').querySelectorAll('#dBody .md h2, #dBody .md h3, #dBody .md h4')];
+  const h = hs[i];
+  if (!h) return;
+  h.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  h.classList.remove('toc-hit'); void h.offsetWidth; h.classList.add('toc-hit');
+  if (inDoc) { const r = document.createRange(); r.selectNodeContents(h); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+}
 
 // Item details (folder, type, tags…) fold away so the note is in view; remembered per browser
 let detailsOpen = (() => { try { return localStorage.getItem('library.detailsOpen') === '1'; } catch { return false; } })();
@@ -1202,7 +1396,8 @@ function enterDoc(it) {
   head.className = 'doc-head';
   title.before(head); head.append(title);
   head.insertAdjacentHTML('beforeend', `<div class="doc-acts"><button class="btn" data-d="cancelbody">Cancel</button><button class="btn primary" data-d="donebody" title="Save (⌘↵ or Esc)">Save <span class="kbd">⌘↵</span></button></div>`);
-  $('#dBody').innerHTML = `<div class="rte tall doc-page">${rteBar()}${rteArea('dBodyIn', it.body || '', 'Start writing…')}</div>`;
+  $('#dBody').innerHTML = `<nav class="toc" id="docToc" aria-label="Contents" hidden></nav><div class="rte tall doc-page">${rteBar()}${rteArea('dBodyIn', it.body || '', 'Start writing…')}</div>`;
+  refreshDocToc();
   dr.style.setProperty('--dochead', head.offsetHeight + 'px');
   rteEmpty($('#dBodyIn'));
   dr.scrollTop = 0;
@@ -1216,10 +1411,10 @@ function renderDetail() {
   const gal = (it.media || []).map((m, i) => safeSrc(m.url) ? `<div class="gi">${m.kind === 'video' ? `<video src="${safeSrc(m.url)}" ${safeSrc(m.poster) ? `poster="${safeSrc(m.poster)}"` : ''} controls loop muted playsinline></video>` : `<a class="gi-link" href="${esc(isHttps(it.url) ? it.url : safeSrc(m.url))}" target="_blank" rel="noopener" title="${isHttps(it.url) ? 'Open ' + esc(it.source || 'link') : 'Open full size'}"><img src="${safeSrc(m.url)}" alt=""></a>`}<button class="btn" data-rmm="${i}">Remove</button></div>` : '').join('');
   dr.innerHTML = `<div class="dtop"><span class="meta">${esc(pathOf(it))}</span><div class="dacts"><button class="xbtn" data-d="full" aria-label="${dFull ? 'Exit full screen' : 'Full screen'}" title="${dFull ? 'Exit full screen (F)' : 'Full screen (F)'}">${I(dFull ? 'collapse' : 'expand')}</button><button class="xbtn" data-d="prev" aria-label="Previous item" title="Previous (K or ↑)">${I('up')}</button><button class="xbtn" data-d="next" aria-label="Next item" title="Next (J or ↓)">${I('down')}</button><span class="dsep"></span>${isHttps(it.url) ? `<a class="btn" href="${esc(it.url)}" target="_blank" rel="noopener">Open ↗</a><button class="btn" data-d="copy" title="Copy link (C)">${I('link')}Copy link</button>` : ''}<button class="btn" data-d="refile">${I('refresh')}Re-file</button><button class="btn danger" data-d="del" aria-label="Delete">${I('trash')}</button><button class="xbtn" data-d="close" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
   <input class="dtitle" id="dTitle" value="${esc(it.title || '')}" placeholder="Untitled" aria-label="Title">
-  <div class="mrow"><div class="seg"><button data-ds="vetted" class="${v ? 'on' : ''}">Vetted</button><button data-ds="review" class="${v ? '' : 'on'}">To review</button></div><button class="btn ${it.star ? 'starred' : ''}" data-d="star">${it.star ? '★ Try soon' : '☆ Try soon'}</button><span class="sp"></span>${it.url ? `<button class="btn" data-d="shot">${I('camera')}New screenshot</button>` : ''}<label class="btn">Add media<input type="file" id="dFiles" multiple accept="image/*,video/*" hidden></label></div>
+  <div class="mrow"><div class="seg"><button data-ds="vetted" class="${v ? 'on' : ''}">Vetted</button><button data-ds="review" class="${v ? '' : 'on'}">To review</button></div><button class="btn ${it.todo ? 'todo-on' : ''}" data-d="todo">${it.todo ? '☑ To Do' : '☐ To Do'}</button><button class="btn ${it.star ? 'starred' : ''}" data-d="star">${it.star ? '★ Review / Try out' : '☆ Review / Try out'}</button><button class="btn move-btn" data-d="move" title="Move to another folder">${I('folder')}<span class="move-cur">${esc(fById(it.folder) ? fById(it.folder).name : 'No folder')}${inFolders(it).length > 1 ? ` +${inFolders(it).length - 1}` : ''}</span><span class="move-word">Move</span></button><span class="sp"></span>${it.url ? `<button class="btn" data-d="shot">${I('camera')}New screenshot</button>` : ''}<label class="btn">Add media<input type="file" id="dFiles" multiple accept="image/*,video/*" hidden></label></div>
   ${gal ? `<div class="gal">${gal}</div>` : ''}
   <div class="lbl">Notes and content<button class="link" data-d="edit">${it.body ? 'Edit' : 'Add'}</button></div>
-  <div id="dBody" class="${bodyEnter ? 'enter' : ''}">${it.body ? `<div class="md">${md(it.body)}</div>` : '<p class="meta">None</p>'}</div>
+  <div id="dBody" class="${bodyEnter ? 'enter' : ''}">${it.body ? `${tocHtml(it.body)}<div class="md"${spacingOf(it.body) ? ` data-ls="${spacingOf(it.body)}"` : ''}>${md(it.body)}</div>` : '<p class="meta">None</p>'}</div>
   <details class="dmeta" ${detailsOpen ? 'open' : ''}><summary><span>Details</span><span class="dmeta-peek">${esc([fById(it.folder) ? fById(it.folder).name : '', TYPE1[it.type] || '', (it.tags || []).length ? `${it.tags.length} tag${it.tags.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · '))}</span>${I('chev', 'dmeta-chev')}</summary><div class="dmeta-body">
   <div class="two"><label class="f">Folder<select class="sel-in" id="dFolder">${folderOpts(it.folder || '', '<option value="">No folder</option>')}</select></label><label class="f">Type<select class="sel-in" id="dType">${Object.keys(TYPES).map((t) => `<option value="${t}" ${t === it.type ? 'selected' : ''}>${TYPE1[t]}</option>`).join('')}</select></label></div>
   <div class="two"><label class="f">Collection<input class="field" id="dPat" list="patList" value="${esc(it.pattern || '')}" placeholder="e.g. Success screens"><datalist id="patList">${pats.map((p) => `<option value="${esc(p)}">`).join('')}</datalist></label><label class="f">Link<input class="field" id="dUrl" value="${esc(it.url || '')}" placeholder="https://"></label></div>
@@ -1266,7 +1461,7 @@ addEventListener('beforeunload', (e) => { const a = $('#dBodyIn'); if (editingBo
 /* ---------- events ---------- */
 const sideEl = $('#side');
 function closeMenu() { sideEl.classList.remove('open'); $('#veil').classList.remove('on'); }
-function go(patch) { Object.assign(st, { folder: null, pat: null, star: false }, patch); sel.clear(); setHash(); closeMenu(); renderAll(); scrollTo(0, 0); }
+function go(patch) { Object.assign(st, { folder: null, pat: null, star: false, todo: false }, patch); sel.clear(); setHash(); closeMenu(); renderAll(); scrollTo(0, 0); }
 sideEl.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -1288,6 +1483,7 @@ sideEl.addEventListener('click', async (e) => {
   else if (d.goto === 'shots') go({ view: 'shots' });
   else if (d.goto === 'all') go({ view: 'all', status: 'any' });
   else if (d.star) go({ view: 'all', star: true });
+  else if (d.todo) go({ view: 'all', todo: true });
   else if (d.review) go({ view: 'all', status: 'review' });
   else if (d.vetted) go({ view: 'all', status: 'vetted' });
   else if (d.view) go({ view: d.view });
@@ -1375,7 +1571,8 @@ sideEl.addEventListener('drop', (e) => {
   const ids = dragIds;
   dragIds = null; sel.clear();
   const target = d.dataset.drop;
-  if (target === '__star') { ids.forEach((id) => save(id, { star: true })); return toast(ids.length > 1 ? `${ids.length} added to Try soon` : 'Added to Try soon'); }
+  if (target === '__todo') { ids.forEach((id) => save(id, { todo: true })); return toast(ids.length > 1 ? `${ids.length} added to To Do` : 'Added to To Do'); }
+  if (target === '__star') { ids.forEach((id) => save(id, { star: true })); return toast(ids.length > 1 ? `${ids.length} added to Review / Try out` : 'Added to Review / Try out'); }
   if (target === '__review' || target === '__vetted') {
     const status = target === '__review' ? 'review' : 'vetted';
     ids.forEach((id) => save(id, { status }));
@@ -1453,10 +1650,12 @@ grid.addEventListener('click', async (e) => {
     const k = a.dataset.a;
     if (k === 'pick') return toggleSel(id);
     if (k === 'star') return save(id, { star: !it.star });
+    if (k === 'todo') return save(id, { todo: !it.todo });
     if (k === 'vet') return save(id, { status: it.status === 'vetted' ? 'review' : 'vetted' });
     if (k === 'refile') return refile(id);
-    if (k === 'del') return deleteItems([id]);
+    if (k === 'del') return askDelete([it]).then((ok) => ok && deleteItems([id]));
     if (k === 'copy') return copyLink(it);
+    if (k === 'move') return openMoveMenu(a, [id]);
     return;
   }
   if ((e.metaKey || e.ctrlKey) && isHttps(it.url)) { window.open(it.url, '_blank', 'noopener'); return; }
@@ -1502,11 +1701,13 @@ $('#bulk').addEventListener('click', (e) => {
   if (!b) return;
   const ids = [...sel], k = b.dataset.b;
   if (k === 'clear') { sel.clear(); renderGrid(); renderBulk(); return; }
+  if (k === 'move') return openMoveMenu(b, ids, () => { sel.clear(); renderAll(); });
   if (k === 'vetted' || k === 'review') { ids.forEach((id) => save(id, { status: k })); toast(`${ids.length} marked ${k === 'vetted' ? 'vetted' : 'to review'}`); sel.clear(); renderAll(); return; }
-  if (k === 'star') { ids.forEach((id) => save(id, { star: true })); toast(`${ids.length} added to Try soon`); sel.clear(); renderAll(); return; }
-  if (k === 'del') deleteItems(ids);
+  if (k === 'todo') { ids.forEach((id) => save(id, { todo: true })); toast(`${ids.length} added to To Do`); sel.clear(); renderAll(); return; }
+  if (k === 'star') { ids.forEach((id) => save(id, { star: true })); toast(`${ids.length} added to Review / Try out`); sel.clear(); renderAll(); return; }
+  if (k === 'del') askDelete(ids.map(byId).filter(Boolean)).then((ok) => ok && deleteItems(ids));
 });
-$('#bulkMove').onchange = (e) => { const v = e.target.value; if (v === '__') return; const ids = [...sel]; sel.clear(); moveItems(ids, v); };
+
 
 $('#scrim').addEventListener('click', (e) => {
   if (e.target.id === 'scrim' || e.target.closest('[data-close]')) return requestCloseAdd();
@@ -1534,7 +1735,7 @@ $('#aConfirm').addEventListener('click', (e) => {
 });
 // Autosave the draft on every change inside Quick add
 $('#scrim').addEventListener('input', saveDraft);
-for (const id of ['#aTypes', '#aFolders', '#aVet', '#aStar']) $(id).addEventListener('click', saveDraft);
+for (const id of ['#aTypes', '#aFolders', '#aStar', '#aTodo']) $(id).addEventListener('click', saveDraft);
 // Shortcuts sheet
 const openKeys = () => { $('#keys').hidden = false; setTimeout(() => $('#keys [data-keys-close]').focus(), 0); };
 const closeKeys = () => fadeOut($('#keys'), () => { $('#keys').hidden = true; });
@@ -1545,7 +1746,7 @@ $('#q').addEventListener('input', syncSearch);
 $('#qClear').onclick = () => { $('#q').value = ''; st.q = ''; syncSearch(); renderHead(); renderFacets(); renderGrid(); $('#q').focus(); };
 $('#q').addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; e.stopPropagation(); if ($('#q').value) $('#qClear').click(); else $('#q').blur(); });
 $('#addBtn').onclick = () => openAdd();
-for (const id of ['#aVet', '#aStar']) $(id).onclick = () => setTog(id, !isTog(id));
+for (const id of ['#aStar', '#aTodo']) $(id).onclick = () => setTog(id, !isTog(id));
 $('#aTypes').onclick = (e) => { const b = e.target.closest('[data-pick-type]'); if (b) { addPick.type = b.dataset.pickType; renderPicks(); } };
 $('#aFolders').onclick = (e) => { const b = e.target.closest('[data-pick-folder]'); if (b) { addPick.folder = b.dataset.pickFolder; renderPicks(); } };
 $('#aTitle').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); $('#aLinks').focus(); } });
@@ -1558,6 +1759,8 @@ dz.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); dz
 
 const dr = $('#drawer');
 dr.addEventListener('click', async (e) => {
+  const tocB = e.target.closest('[data-toc]');
+  if (tocB) { e.preventDefault(); return jumpToHeading(+tocB.dataset.toc); }
   // Clicking the note's text opens it full screen to edit (links inside still open)
   if (openId && !editingBody && e.target.closest('#dBody .md') && !e.target.closest('a')) { const it0 = byId(openId); if (it0) return enterDoc(it0); }
   const b = e.target.closest('button');
@@ -1568,12 +1771,14 @@ dr.addEventListener('click', async (e) => {
   if (d.d === 'close') return closeDetail();
   if (d.d === 'refile') { refile(it.id); return toast('Re-filing…'); }
   if (d.d === 'star') return save(it.id, { star: !it.star });
+  if (d.d === 'todo') return save(it.id, { todo: !it.todo });
   if (d.d === 'shot') { enqueue('preview', it.id, 'screenshot'); return toast('Taking a new screenshot…'); }
-  if (d.d === 'del') return deleteItems([it.id]);
+  if (d.d === 'del') return askDelete([it]).then((ok) => ok && deleteItems([it.id]));
   if (d.d === 'copy') return copyLink(it);
   if (d.d === 'prev' || d.d === 'next') return stepDetail(d.d === 'next' ? 1 : -1);
   if (d.d === 'edit') return enterDoc(it);
   if (d.d === 'full') return setFull(!dFull);
+  if (d.d === 'move') return openMoveMenu(b, [it.id]);
   if (d.d === 'donebody' && rteUploading($('#dBodyIn'))) return toast('One moment, an image is still uploading');
   if (d.d === 'cancelbody') { editingBody = false; bodyEnter = true; exitDoc(); renderDetail(); return; }
   if (d.d === 'donebody') {

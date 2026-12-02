@@ -592,3 +592,82 @@ html.orb-on .gate .field { cursor: text !important; }
 .who button:hover { color: var(--ink); }
 button.vo-badge { cursor: pointer; }
 button.vo-badge:hover { color: var(--ink); border-color: var(--mute); }
+
+/* Images sit on the line they belong to (next to the bullet text), not on a line of their own */
+.img-wrap { display: inline-block; vertical-align: top; margin: 2px 8px 4px 2px; }
+li > .img-wrap { margin: 2px 8px 4px 4px; }
+.md .nimg, .doc .nimg { display: inline-block; vertical-align: top; margin: 4px 8px 4px 0; }
+.img-wrap.dragging { opacity: .35; }
+html.orb-on .rte-area .img-wrap img { cursor: grab !important; }
+
+/* Wider steps between bullet, sub-bullet and sub-sub-bullet */
+:is(.rte-area, .md) ul, :is(.rte-area, .md) ol { padding-left: 26px; }
+:is(.rte-area, .md) :is(ul, ol) :is(ul, ol) { padding-left: 34px; }
+.doc ul ul, .doc ol ol { padding-left: 18px; }
+
+/* Line spacing (whole note) */
+:is(.rte-area, .md)[data-ls="1"] { line-height: 1.35; }
+:is(.rte-area, .md)[data-ls="1.5"] { line-height: 2; }
+:is(.rte-area, .md)[data-ls="2"] { line-height: 2.5; }
+:is(.rte-area, .md)[data-ls] :is(p, li) { line-height: inherit; }
+.rte-ls { font-weight: 700; font-size: 14px; }
+.rte-spacing button.on { color: var(--ink); }
+.rte-spacing .sw { color: var(--lime); }
+
+/* Table of contents at the top of a note */
+.toc { display: grid; gap: 1px; margin: 0 0 12px; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 12px; background: #131313; }
+.toc[hidden] { display: none; }
+.toc-h { margin-bottom: 4px; font: 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.toc-i { display: block; width: 100%; padding: 5px 8px; border-radius: 6px; text-align: left; color: var(--mute); font-size: 13.5px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toc-i:hover { background: #1e1e1e; color: var(--ink); }
+.toc-i.l1 { color: var(--ink); font-weight: 600; }
+.toc-i.l2 { padding-left: 24px; }
+.toc-i.l3 { padding-left: 40px; font-size: 13px; }
+.drawer :is(h2, h3, h4) { scroll-margin-top: 90px; }
+.drawer.docmode :is(h2, h3, h4) { scroll-margin-top: 140px; }
+@keyframes toc-flash { 0% { background: rgba(143, 227, 106, .22); } 100% { background: transparent; } }
+.toc-hit { animation: toc-flash 1.2s ease-out; border-radius: 4px; }
+.drawer.docmode #docToc { width: min(820px, 100%); }
+
+/* Are-you-sure */
+.btn.danger-solid { background: var(--bad); border-color: var(--bad); color: #160606; font-weight: 600; }
+.btn.danger-solid:hover { filter: brightness(1.08); }
+
+/* Move: a labeled button and one simple folder menu */
+.acts .act-word { display: inline-flex; align-items: center; gap: 5px; width: auto !important; padding: 0 8px 0 6px; font-size: 12px; color: var(--ink); }
+.move-btn { gap: 6px; }
+.move-btn .move-cur { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.move-btn .move-word { padding-left: 8px; margin-left: 2px; border-left: 1px solid var(--line2); color: var(--lime); font-weight: 600; }
+.move-menu { position: fixed; z-index: 95; width: 280px; max-height: min(420px, calc(100vh - 16px)); display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 12px; background: #1a1a1a; border: 1px solid var(--line2); box-shadow: 0 18px 48px rgba(0, 0, 0, .6); animation: pop-in .14s cubic-bezier(.23, 1, .32, 1); }
+.move-h { padding: 2px 6px; font: 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.move-q { font-size: 13px; padding: 7px 10px; }
+.move-list { overflow: auto; display: grid; gap: 1px; }
+.move-i { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px 7px calc(8px + var(--d, 0) * 16px); border-radius: 7px; text-align: left; color: var(--ink); font-size: 13px; }
+.move-i[hidden] { display: none; }
+.move-i:hover, .move-i:focus-visible { background: #262626; outline: none; }
+.move-i svg { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--mute); stroke-width: 1.7; }
+.move-i span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.move-i em { font-style: normal; font-size: 11px; color: var(--faint); }
+.move-i.on { background: #1f2a19; }
+html.orb-on .move-menu button { cursor: pointer !important; }
+body.readonly .act-word, body.readonly .move-btn, body.readonly [data-b="move"] { display: none !important; }
+
+/* To Do (its own tab, blue) next to Review / Try out (star, yellow) */
+.switch.todo[aria-checked=true] .track { background: #6cb6ff; }
+.btn.todo-on { background: #102236; border-color: #2c5a85; color: #6cb6ff; }
+.path .td { color: #6cb6ff; font-size: 11px; }
+.acts [data-a="todo"].on { color: #6cb6ff; }
+.todoI { color: #6cb6ff; }
+.nav .todoI, .nav svg.todoI { stroke: #6cb6ff; }
+.move-row { display: flex; align-items: center; gap: 4px; padding-left: calc(var(--d, 0) * 16px); border-radius: 7px; }
+.move-row[hidden] { display: none; }
+.move-row .move-i { padding-left: 8px; }
+.move-add { flex: none; padding: 4px 8px; border-radius: 6px; font-size: 11.5px; color: var(--lime); opacity: 0; transition: opacity .12s, background-color .12s; white-space: nowrap; }
+.move-row:hover .move-add, .move-add:focus-visible { opacity: 1; }
+.move-add:hover { background: #22301b; }
+.move-add.rm { color: var(--bad); }
+.move-add.rm:hover { background: #351818; }
+.move-tip { margin: 2px 6px 0; font-size: 11.5px; color: var(--faint); line-height: 1.4; }
+@media (hover: none) { .move-add { opacity: 1; } }
+/* Vetted / To review are gone from the interface */
+#stSeg, .drawer .mrow .seg { display: none !important; }

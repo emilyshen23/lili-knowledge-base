@@ -45,8 +45,8 @@
     <div class="pickrow"><span class="pick-label">Type</span><div class="picks" id="aTypes" role="radiogroup" aria-label="Type"></div></div>
     <div class="pickrow"><span class="pick-label">Folder</span><div class="pick-stack" id="aFolders" role="radiogroup" aria-label="Folder"></div></div>
     <div class="pickrow"><span class="pick-label">Mark</span><div class="switches">
-      <button type="button" class="switch" id="aVet" role="switch" aria-checked="false"><span class="track"><span class="knob"></span></span>Vetted</button>
-      <button type="button" class="switch star" id="aStar" role="switch" aria-checked="false"><span class="track"><span class="knob"></span></span>★ Try soon</button>
+      <button type="button" class="switch star" id="aStar" role="switch" aria-checked="false"><span class="track"><span class="knob"></span></span>★ Review / Try out</button>
+      <button type="button" class="switch todo" id="aTodo" role="switch" aria-checked="false"><span class="track"><span class="knob"></span></span>☐ To Do</button>
     </div></div>
     <div class="mfoot"><p class="hint" id="aHint"></p><span class="draft-note" id="aDraftNote" aria-live="polite"></span><button class="btn primary" id="aSave">Save <span class="kbd">⌘↵</span></button></div>
   </div>
@@ -57,6 +57,13 @@
     <h3 id="aConfirmH">Close Quick add?</h3>
     <p id="aConfirmP">You haven’t saved this yet. Your draft is kept, so opening Quick add again brings it back.</p>
     <div class="confirm-acts"><button class="btn danger-text" data-conf="discard">Discard</button><span class="sp"></span><button class="btn" data-conf="close">Close, keep draft</button><button class="btn primary" data-conf="keep">Keep editing</button></div>
+  </div>
+</div>
+<div class="confirm" id="askBox" hidden>
+  <div class="confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="askH" aria-describedby="askP">
+    <h3 id="askH"></h3>
+    <p id="askP"></p>
+    <div class="confirm-acts"><span class="sp"></span><button class="btn" data-ask="no">Cancel</button><button class="btn danger-solid" data-ask="yes">Delete</button></div>
   </div>
 </div>
 <div class="confirm" id="keys" hidden>
@@ -95,10 +102,9 @@
 <div class="pop" id="pop"></div>
 <div class="bulk" id="bulk" role="toolbar" aria-label="Selected items">
   <b id="bulkN"></b>
-  <select class="sel-in" id="bulkMove" aria-label="Move to folder"></select>
-  <button class="btn" data-b="vetted">Mark vetted</button>
-  <button class="btn" data-b="review">Mark to review</button>
-  <button class="btn" data-b="star">★ Try soon</button>
+  <button class="btn primary" data-b="move">Move to folder…</button>
+  <button class="btn" data-b="star">★ Review / Try out</button>
+  <button class="btn" data-b="todo">☐ To Do</button>
   <button class="btn danger" data-b="del">Delete</button>
   <button class="btn" data-b="clear">Clear</button>
 </div>
