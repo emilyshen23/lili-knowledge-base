@@ -321,6 +321,13 @@ function mediaHtml(it) {
   else return '';
   return `<div class="media">${h}${m.length > 1 ? `<span class="n">+${m.length - 1}</span>` : ''}</div>`;
 }
+// People cards show the start of your notes about them (when there's more than the summary)
+function notePeek(it) {
+  if (!isPerson(it) || !it.body || !(it.media || []).length) return '';
+  const t = stripSpacing(it.body).replace(/!\[[^\]]*\]\([^)]*\)(\{[^}]*\})?/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\{\/?\w+\}|\*\*|`|^\s*(#{1,3}|[-*]|\d+[.)])\s+/gm, '').split('\n').map((l) => l.trim()).filter((l) => l && l !== (it.summary || '').trim()).join(' · ');
+  if (!t) return '';
+  return `<p class="peek">${I('list')}<span>${esc(t.slice(0, 220))}</span></p>`;
+}
 function card(it) {
   const v = it.status === 'vetted', wait = it.state === 'filing', tags = it.tags || [];
   return `<article class="card ${sel.has(it.id) ? 'picked' : ''}" data-id="${esc(it.id)}" draggable="${canEdit()}" tabindex="0" aria-label="${esc(it.title || 'Untitled')}">
@@ -337,6 +344,7 @@ function card(it) {
   <h3>${esc(it.title || 'Untitled')}</h3>
   ${mediaHtml(it)}
   ${wait ? '<p class="sum wait">Claude is filing this…</p>' : it.summary ? `<p class="sum">${esc(it.summary)}</p>` : ''}
+  ${notePeek(it)}
   ${tags.length || it.source ? `<div class="foot">${tags.slice(0, 2).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}${tags.length > 2 ? `<span>+${tags.length - 2}</span>` : ''}<span class="dom">${esc(it.source || '')}</span></div>` : ''}
 </article>`;
 }
@@ -415,6 +423,7 @@ const addHomeCard = () => canEdit() ? `<article class="fcard fnew" data-addhome 
 // Library tabs an item shows in: any number, or none. Older items: just their type's tab
 const tabsOf = (it) => (Array.isArray(it.tabs) ? it.tabs : it.type ? [it.type] : []);
 const inTab = (it, t) => tabsOf(it).includes(t);
+const isPerson = (it) => it.type === 'person' || inTab(it, 'person');
 function renderHome() {
   return `<div class="fcards">${currentPins().map(pinCard).join('')}${addHomeCard()}</div>`;
 }
@@ -819,7 +828,7 @@ const addPick = { type: 'auto', folder: '' };
 const pickBtn = (attr, val, label, on) => `<button type="button" class="chip pick ${on ? 'on' : ''}" ${attr}="${esc(val)}" role="radio" aria-checked="${on}">${esc(label)}</button>`;
 function renderPicks() {
   // Notes (stored as type 'workflow') are long docs: give them a tall editor
-  $('#aTextWrap').classList.toggle('tall', addPick.type === 'workflow');
+  $('#aTextWrap').classList.toggle('tall', addPick.type === 'workflow' || addPick.type === 'person');
   $('#aTypes').innerHTML = ADD_TYPES.map(([v, l]) => pickBtn('data-pick-type', v, l, addPick.type === v)).join('');
   const lead = [...(cfg.ai ? [['auto', 'Auto']] : []), ['', 'None']];
   const all = (p, d = 0) => (d > 8 ? [] : kids(p).flatMap((f) => [f, ...all(f.id, d + 1)]));
@@ -1213,22 +1222,57 @@ function rteMd(root, pasted = false) {
   return ls && ls !== '1.15' ? `::spacing ${ls}\n${text}` : text;
 }
 // "- " / "1. " / "# " / "--- " at the start of a line become a list, heading or divider
+// Markdown-style shortcuts at the start of any line: "- " or "* " = bullet, "1. " = numbered,
+// "# " / "## " / "### " = heading, "--- " = divider. Works after a line break too.
 function rteShortcut(e, area) {
-  if (e.key !== ' ') return;
+  if (e.key !== ' ' || e.metaKey || e.ctrlKey || e.altKey) return;
   const s = getSelection();
   if (!s.rangeCount || !s.isCollapsed || s.anchorNode.nodeType !== 3) return;
-  const node = s.anchorNode, before = node.textContent.slice(0, s.anchorOffset);
-  const blk = node.parentElement.closest('p,div,h2,h3,h4,li');
-  if (!blk || (blk !== area && !area.contains(blk)) || blk.tagName === 'LI') return;
-  if (blk.firstChild !== node && !(blk === area && area.firstChild === node)) return;
-  const cmd = { '-': 'ul', '*': 'ul', '1.': 'ol', '#': 'h2', '##': 'h3', '###': 'h4', '---': 'hr' }[before];
+  const node = s.anchorNode, off = s.anchorOffset, before = node.textContent.slice(0, off);
+  const cmd = { '-': 'ul', '*': 'ul', '•': 'ul', '1.': 'ol', '#': 'h2', '##': 'h3', '###': 'h4', '---': 'hr' }[before];
   if (!cmd) return;
+  let blk = node.parentElement;
+  if (!blk || !(blk === area || area.contains(blk)) || !(blk === area || /^(P|DIV|H2|H3|H4)$/.test(blk.tagName))) return;
+  // The line has to start here: the block's start, or right after a line break
+  let prev = node.previousSibling;
+  while (prev && prev.nodeType === 3 && !prev.textContent.replace(/\u200b/g, '')) prev = prev.previousSibling;
+  if (prev && prev.nodeName !== 'BR' && !(blk === area && /^(P|DIV|H2|H3|H4|UL|OL|HR|PRE)$/.test(prev.nodeName))) return;
   e.preventDefault();
-  const r = document.createRange(); r.setStart(node, 0); r.setEnd(node, s.anchorOffset);
-  s.removeAllRanges(); s.addRange(r); document.execCommand('delete');
-  // Lists can't live inside a heading: turn the line into body text first
-  if ((cmd === 'ul' || cmd === 'ol') && /^H[2-4]$/.test(blk.tagName)) rteSetBlock(area, 'p');
-  rteRun(area, cmd);
+  // A loose line right in the editor (e.g. just after ending a list): give it a paragraph first
+  if (blk === area) {
+    const p = document.createElement('p');
+    node.before(p);
+    for (let n = node; n && n.nodeName !== 'BR'; ) { const nx = n.nextSibling; p.appendChild(n); n = nx; }
+    if (p.nextSibling && p.nextSibling.nodeName === 'BR') p.nextSibling.remove();
+    if (prev && prev.nodeName === 'BR') prev.remove();
+    blk = p; prev = null;
+  }
+  // Pull this one line out into its own block: what's before stays, what's after gets its own block
+  const line = [];
+  for (let n = node; n && n.nodeName !== 'BR'; n = n.nextSibling) line.push(n);
+  const stop = line[line.length - 1].nextSibling;
+  const rest = [];
+  for (let n = stop && stop.nextSibling; n; n = n.nextSibling) rest.push(n);
+  node.textContent = node.textContent.slice(off);
+  const lineEl = document.createElement(cmd === 'ul' || cmd === 'ol' ? 'li' : 'p');
+  line.forEach((n) => { if (n.nodeType !== 3 || n.textContent) lineEl.appendChild(n); });
+  if (!lineEl.textContent && !lineEl.querySelector('img')) lineEl.innerHTML = '<br>';
+  let made = lineEl;
+  if (cmd === 'ul' || cmd === 'ol') { made = document.createElement(cmd); if (blk.dataset.indent) made.dataset.indent = blk.dataset.indent; made.appendChild(lineEl); }
+  if (stop) stop.remove();
+  let after = null;
+  if (rest.length) { after = document.createElement(blk.tagName); rest.forEach((n) => after.appendChild(n)); }
+  if (prev) { prev.remove(); blk.after(made); if (!blk.textContent && !blk.querySelector('img')) blk.innerHTML = '<br>'; }
+  else blk.replaceWith(made);
+  if (after) made.after(after);
+  // Bullets right under a list join it
+  const up = made.previousElementSibling;
+  if ((cmd === 'ul' || cmd === 'ol') && up && up.tagName === made.tagName && !up.dataset.indent === !made.dataset.indent) { up.appendChild(lineEl); made.remove(); }
+  const r = document.createRange(); r.setStart(lineEl, 0); r.collapse(true); s.removeAllRanges(); s.addRange(r);
+  if (cmd !== 'ul' && cmd !== 'ol') rteRun(area, cmd);
+  area.dataset.dirty = '1';
+  area.dispatchEvent(new Event('input', { bubbles: true }));
+  rteState(area);
 }
 document.addEventListener('mousedown', (e) => {
   const b = e.target.closest && e.target.closest('[data-rte]');
@@ -1492,6 +1536,19 @@ document.addEventListener('paste', (e) => {
   if (!a || !e.clipboardData || [...e.clipboardData.files].length) return;
   e.preventDefault(); e.stopImmediatePropagation();
   const html = e.clipboardData.getData('text/html'), text = e.clipboardData.getData('text/plain');
+  const url = text.trim();
+  if (/^https?:\/\/\S+$/.test(url)) {
+    const href = url.replace(/^http:\/\//, 'https://'), sl = getSelection();
+    if (sl.rangeCount && !sl.isCollapsed && a.contains(sl.getRangeAt(0).commonAncestorContainer)) {
+      // Selected text + paste a link = that text becomes the link
+      document.execCommand('createLink', false, href);
+      a.querySelectorAll('a[href]').forEach((x) => { x.target = '_blank'; x.rel = 'noopener'; });
+    } else {
+      document.execCommand('insertHTML', false, `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(url)}</a>&nbsp;`);
+    }
+    a.dataset.dirty = '1'; rteEmpty(a);
+    return;
+  }
   const mdText = html ? rteMd(new DOMParser().parseFromString(html, 'text/html').body, true) : text;
   const lines = stripSpacing(mdText).split('\n').filter((l) => l.trim());
   const sel = getSelection(), at = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
@@ -1579,12 +1636,15 @@ function renderDetail() {
   if (!it) { closeDetail(); return; }
   const v = it.status === 'vetted', pats = [...new Set(items.map((i) => i.pattern).filter(Boolean))];
   const gal = (it.media || []).map((m, i) => safeSrc(m.url) ? `<div class="gi">${m.kind === 'video' ? `<video src="${safeSrc(m.url)}" ${safeSrc(m.poster) ? `poster="${safeSrc(m.poster)}"` : ''} controls loop muted playsinline></video>` : `<a class="gi-link" href="${esc(isHttps(it.url) ? it.url : safeSrc(m.url))}" target="_blank" rel="noopener" title="${isHttps(it.url) ? 'Open ' + esc(it.source || 'link') : 'Open full size'}"><img src="${safeSrc(m.url)}" alt=""></a>`}<button class="btn" data-rmm="${i}">Remove</button></div>` : '').join('');
+  // Notes and People read like a doc: the notes come first, pictures after (smaller)
+  const docFirst = it.type === 'workflow' || isPerson(it), person = isPerson(it);
+  const empty = canEdit() ? `<button type="button" class="doc-empty" data-d="edit">${person ? 'Write notes about them…' : 'Start writing…'}</button>` : '<p class="meta">None</p>';
+  const notesHtml = `<div class="lbl">${person ? 'Notes' : 'Notes and content'}<button class="link" data-d="edit">${it.body ? 'Edit' : 'Add'}</button></div>
+  <div id="dBody" class="${bodyEnter ? 'enter' : ''}${docFirst ? ' doc-view' : ''}">${it.body ? `${tocHtml(it.body)}<div class="md"${spacingOf(it.body) ? ` data-ls="${spacingOf(it.body)}"` : ''}>${md(it.body)}</div>` : empty}</div>`;
   dr.innerHTML = `<div class="dtop"><span class="meta">${esc(pathOf(it))}</span><div class="dacts"><button class="xbtn" data-d="full" aria-label="${dFull ? 'Exit full screen' : 'Full screen'}" title="${dFull ? 'Exit full screen (F)' : 'Full screen (F)'}">${I(dFull ? 'collapse' : 'expand')}</button><button class="xbtn" data-d="prev" aria-label="Previous item" title="Previous (K or ↑)">${I('up')}</button><button class="xbtn" data-d="next" aria-label="Next item" title="Next (J or ↓)">${I('down')}</button><span class="dsep"></span>${isHttps(it.url) ? `<a class="btn" href="${esc(it.url)}" target="_blank" rel="noopener">Open ↗</a><button class="btn" data-d="copy" title="Copy link (C)">${I('link')}Copy link</button>` : ''}<button class="btn" data-d="refile">${I('refresh')}Re-file</button><button class="btn danger" data-d="del" aria-label="Delete">${I('trash')}</button><button class="xbtn" data-d="close" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
   <input class="dtitle" id="dTitle" value="${esc(it.title || '')}" placeholder="Untitled" aria-label="Title">
   <div class="mrow"><div class="seg"><button data-ds="vetted" class="${v ? 'on' : ''}">Vetted</button><button data-ds="review" class="${v ? '' : 'on'}">To review</button></div><button class="btn ${it.todo ? 'todo-on' : ''}" data-d="todo">${it.todo ? '☑ To Do' : '☐ To Do'}</button><button class="btn ${it.star ? 'starred' : ''}" data-d="star">${it.star ? '★ Review / Try out' : '☆ Review / Try out'}</button><button class="btn move-btn" data-d="move" title="Move to another folder">${I('folder')}<span class="move-cur">${esc(fById(it.folder) ? fById(it.folder).name : 'No folder')}${inFolders(it).length > 1 ? ` +${inFolders(it).length - 1}` : ''}</span><span class="move-word">Move</span></button><span class="sp"></span>${it.url ? `<button class="btn" data-d="shot">${I('camera')}New screenshot</button>` : ''}<label class="btn">Add media<input type="file" id="dFiles" multiple accept="image/*,video/*" hidden></label></div>
-  ${gal ? `<div class="gal">${gal}</div>` : ''}
-  <div class="lbl">Notes and content<button class="link" data-d="edit">${it.body ? 'Edit' : 'Add'}</button></div>
-  <div id="dBody" class="${bodyEnter ? 'enter' : ''}">${it.body ? `${tocHtml(it.body)}<div class="md"${spacingOf(it.body) ? ` data-ls="${spacingOf(it.body)}"` : ''}>${md(it.body)}</div>` : '<p class="meta">None</p>'}</div>
+  ${docFirst ? notesHtml + (gal ? `<div class="gal compact">${gal}</div>` : '') : (gal ? `<div class="gal">${gal}</div>` : '') + notesHtml}
   <details class="dmeta" ${detailsOpen ? 'open' : ''}><summary><span>Details</span><span class="dmeta-peek">${esc([fById(it.folder) ? fById(it.folder).name : '', TYPE1[it.type] || '', (it.tags || []).length ? `${it.tags.length} tag${it.tags.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · '))}</span>${I('chev', 'dmeta-chev')}</summary><div class="dmeta-body">
   <div class="two"><label class="f">Folder<select class="sel-in" id="dFolder">${folderOpts(it.folder || '', '<option value="">No folder</option>')}</select></label><label class="f">Type<select class="sel-in" id="dType">${Object.keys(TYPES).map((t) => `<option value="${t}" ${t === it.type ? 'selected' : ''}>${TYPE1[t]}</option>`).join('')}</select></label></div>
   <div class="two"><label class="f">Collection<input class="field" id="dPat" list="patList" value="${esc(it.pattern || '')}" placeholder="e.g. Success screens"><datalist id="patList">${pats.map((p) => `<option value="${esc(p)}">`).join('')}</datalist></label><label class="f">Link<input class="field" id="dUrl" value="${esc(it.url || '')}" placeholder="https://"></label></div>
