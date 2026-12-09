@@ -795,3 +795,8 @@ html.orb-on #title.editable { cursor: text !important; }
 .peek { margin: 0; display: flex; gap: 7px; align-items: flex-start; color: var(--mute); font-size: 12.5px; line-height: 1.5; }
 .peek svg { width: 13px; height: 13px; flex: none; margin-top: 3px; opacity: .6; }
 .peek span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Link box under the editor toolbar */
+.rte-linkbox { position: absolute; top: calc(100% + 4px); z-index: 6; display: flex; gap: 6px; align-items: center; width: 360px; padding: 6px; border-radius: 10px; background: #1c1c1c; border: 1px solid var(--line2); box-shadow: 0 12px 32px rgba(0, 0, 0, .55); animation: pop-in .14s cubic-bezier(.23, 1, .32, 1); }
+.rte-linkbox .field { flex: 1; min-width: 0; height: 32px; }
+.rte-linkbox .btn { height: 32px; flex: none; }

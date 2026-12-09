@@ -8,7 +8,7 @@ const P = {
   bulb: 'M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0012 3z', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
   folder: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z', stack: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', chat: 'M4 5h16v11H8l-4 4z',
   pulse: 'M3 12h4l2-6 4 12 2-6h6', pages: 'M5 3h10l4 4v14H5zM15 3v4h4', check: 'M5 12l5 5 9-10', refresh: 'M20 11a8 8 0 10-2.3 5.7M20 4v7h-7',
-  hr: 'M4 12h16', fold: 'M7 4l5 5 5-5M7 20l5-5 5 5', unfold: 'M7 9l5-5 5 5M7 15l5 5 5-5', x: 'M6 6l12 12M18 6L6 18', todo: 'M5 5h14v14H5zM8.5 12l2.5 2.5 5-5', expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', collapse: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z', box: 'M5 5h14v14H5z', chev: 'M9 6l6 6-6 6', home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', shots: 'M4 5h16v14H4zM8 15l3-3 2 2 3-3 4 4M9 9.5h.01',
+  hr: 'M4 12h16', indent: 'M4 6h16M11 10h9M11 14h9M4 18h16M4 9l3 3-3 3', outdent: 'M4 6h16M11 10h9M11 14h9M4 18h16M7 9l-3 3 3 3', fold: 'M7 4l5 5 5-5M7 20l5-5 5 5', unfold: 'M7 9l5-5 5 5M7 15l5 5 5-5', x: 'M6 6l12 12M18 6L6 18', todo: 'M5 5h14v14H5zM8.5 12l2.5 2.5 5-5', expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', collapse: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z', box: 'M5 5h14v14H5z', chev: 'M9 6l6 6-6 6', home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', shots: 'M4 5h16v14H4zM8 15l3-3 2 2 3-3 4 4M9 9.5h.01',
 };
 const I = (n, cls = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${cls}"><path d="${P[n]}"/></svg>`;
 const TYPES = { reference: 'References', resource: 'Resources', person: 'People', idea: 'Ideas', workflow: 'Notes' };
@@ -1014,7 +1014,7 @@ function md(src) {
    Markdown shortcuts work too: "# ", "## ", "### ", "- ", "1. " and "--- " at the start of a line. */
 function rteBar() {
   const b = (cmd, label, tip) => `<button type="button" class="rte-btn" data-rte="${cmd}" title="${tip}" aria-label="${tip}">${label}</button>`;
-  return `<div class="rte-bar" role="toolbar" aria-label="Formatting">${b('h2', 'H1', 'Big heading')}${b('h3', 'H2', 'Heading')}${b('h4', 'H3', 'Small heading')}${b('p', 'Body', 'Body text')}<span class="rte-sep"></span>${b('bold', '<b>B</b>', 'Bold (⌘B)')}${b('color', '<span class="rte-a">A</span>', 'Text color')}${b('spacing', '<span class="rte-ls">↕</span>', 'Line spacing')}${b('ul', I('list'), 'Bulleted list')}${b('ol', '<span class="rte-num">1.</span>', 'Numbered list')}${b('hr', I('hr'), 'Divider')}</div>`;
+  return `<div class="rte-bar" role="toolbar" aria-label="Formatting">${b('h2', 'H1', 'Big heading')}${b('h3', 'H2', 'Heading')}${b('h4', 'H3', 'Small heading')}${b('p', 'Body', 'Body text')}<span class="rte-sep"></span>${b('bold', '<b>B</b>', 'Bold (⌘B)')}${b('color', '<span class="rte-a">A</span>', 'Text color')}${b('spacing', '<span class="rte-ls">↕</span>', 'Line spacing')}${b('ul', I('list'), 'Bulleted list')}${b('ol', '<span class="rte-num">1.</span>', 'Numbered list')}${b('hr', I('hr'), 'Divider')}<span class="rte-sep"></span>${b('outdent', I('outdent'), 'Decrease indent (⇧Tab)')}${b('indent', I('indent'), 'Increase indent (Tab)')}${b('link', I('link'), 'Insert link (⌘K)')}</div>`;
 }
 function rteArea(id, mdText, placeholder) {
   const ls = spacingOf(mdText);
@@ -1051,6 +1051,48 @@ function rteColorMenu(area, btn) {
   bar.appendChild(menu);
   menu.style.left = btn.offsetLeft + 'px';
 }
+// Link: select text, then the link button (or ⌘K), paste a link, Enter. On an existing link it
+// edits or removes it. With nothing selected, the link itself goes in as the text.
+function rteLinkMenu(area, btn) {
+  const bar = btn.closest('.rte-bar');
+  const old = bar.querySelector('.rte-linkbox');
+  if (old) { old.remove(); return; }
+  const sl = getSelection();
+  const range = sl.rangeCount && area.contains(sl.getRangeAt(0).commonAncestorContainer) ? sl.getRangeAt(0).cloneRange() : null;
+  const at = range && (range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement);
+  const link = at && at.closest('a[href]');
+  const box = document.createElement('div');
+  box.className = 'rte-linkbox';
+  box.innerHTML = `<input type="url" class="field" placeholder="Paste a link" value="${esc(link ? link.getAttribute('href') : '')}" aria-label="Link"><button type="button" class="btn primary" data-lk="apply">Apply</button>${link ? '<button type="button" class="btn" data-lk="remove">Remove</button>' : ''}`;
+  bar.appendChild(box);
+  box.style.left = Math.max(0, Math.min(btn.offsetLeft - 120, bar.clientWidth - 360)) + 'px';
+  const input = box.querySelector('input');
+  input.focus(); input.select();
+  const restore = () => { area.focus(); if (range) { const s = getSelection(); s.removeAllRanges(); s.addRange(range); } };
+  const done = () => { box.remove(); area.dataset.dirty = '1'; area.dispatchEvent(new Event('input', { bubbles: true })); rteState(area); };
+  const apply = () => {
+    let url = input.value.trim();
+    if (!url) { box.remove(); restore(); return; }
+    if (!/^[a-z]+:\/\//i.test(url)) url = 'https://' + url.replace(/^\/+/, '');
+    url = url.replace(/^http:\/\//i, 'https://');
+    restore();
+    if (link) link.setAttribute('href', url);
+    else if (!range || range.collapsed) document.execCommand('insertHTML', false, `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>&nbsp;`);
+    else document.execCommand('createLink', false, url);
+    area.querySelectorAll('a[href]').forEach((x) => { x.target = '_blank'; x.rel = 'noopener'; });
+    done();
+  };
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); apply(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); box.remove(); restore(); }
+  });
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-lk]');
+    if (!b) return;
+    if (b.dataset.lk === 'apply') apply();
+    else { restore(); const r = document.createRange(); r.selectNodeContents(link); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand('unlink'); done(); }
+  });
+}
 function rteColor(area, name) {
   area.focus();
   document.execCommand('styleWithCSS', false, true);
@@ -1063,6 +1105,7 @@ document.addEventListener('mousedown', (e) => {
   const sw = e.target.closest && e.target.closest('.rte-colors [data-tc]');
   if (sw) { e.preventDefault(); const area = sw.closest('.rte').querySelector('.rte-area'); rteColor(area, sw.dataset.tc); sw.closest('.rte-colors').remove(); return; }
   if (!(e.target.closest && e.target.closest('.rte-colors, [data-rte="color"]'))) document.querySelectorAll('.rte-colors').forEach((m) => m.remove());
+  if (!(e.target.closest && e.target.closest('.rte-linkbox, [data-rte="link"]'))) document.querySelectorAll('.rte-linkbox').forEach((m) => m.remove());
 }, true);
 // Heading / Body: swap the line's tag ourselves (the browser's formatBlock is unreliable
 // on some structures). Keeps the text, colors, indent and the cursor where it was.
@@ -1124,7 +1167,9 @@ document.addEventListener('mousedown', (e) => {
 function rteRun(area, cmd) {
   if (cmd === 'spacing') return rteSpacingMenu(area, area.closest('.rte').querySelector('[data-rte="spacing"]'));
   if (cmd === 'color') return rteColorMenu(area, area.closest('.rte').querySelector('[data-rte="color"]'));
+  if (cmd === 'link') return rteLinkMenu(area, area.closest('.rte').querySelector('[data-rte="link"]'));
   area.focus();
+  if (cmd === 'indent' || cmd === 'outdent') { rteIndentBy(area, cmd === 'outdent'); rteState(area); return; }
   if (cmd === 'bold') document.execCommand('bold');
   else if (cmd === 'ul') document.execCommand('insertUnorderedList');
   else if (cmd === 'ol') document.execCommand('insertOrderedList');
@@ -1494,8 +1539,13 @@ function rteListKeys(e, area) {
 function rteIndent(e, area) {
   if (e.key !== 'Tab' || e.metaKey || e.ctrlKey || e.altKey) return false;
   e.preventDefault();
+  rteIndentBy(area, e.shiftKey);
+  return true;
+}
+function rteIndentBy(area, out) {
+  const e = { shiftKey: out };
   const sel = getSelection();
-  if (!sel.rangeCount) return true;
+  if (!sel.rangeCount) return;
   const node = sel.anchorNode, el = node && (node.nodeType === 1 ? node : node.parentElement);
   if (el && el.closest('li') && area.contains(el.closest('li'))) document.execCommand(e.shiftKey ? 'outdent' : 'indent');
   else {
@@ -1508,7 +1558,6 @@ function rteIndent(e, area) {
   }
   area.dataset.dirty = '1';
   area.dispatchEvent(new Event('input', { bubbles: true }));
-  return true;
 }
 // An empty editor gets a real paragraph to type into, so the first line never swallows the rest
 function rteSeed(area) {
@@ -1518,7 +1567,7 @@ function rteSeed(area) {
   const s = getSelection(); s.removeAllRanges(); s.addRange(r);
 }
 try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch {}
-document.addEventListener('keydown', (e) => { const a = e.target.closest && e.target.closest('.rte-area'); if (!a) return; if (rteIndent(e, a) || rteListKeys(e, a) || rteHeadingEnter(e, a)) return; rteShortcut(e, a); }, true);
+document.addEventListener('keydown', (e) => { const a = e.target.closest && e.target.closest('.rte-area'); if (!a) return; if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); e.stopImmediatePropagation(); rteRun(a, 'link'); return; } if (rteIndent(e, a) || rteListKeys(e, a) || rteHeadingEnter(e, a)) return; rteShortcut(e, a); }, true);
 document.addEventListener('beforeinput', (e) => { const a = e.target.closest && e.target.closest('.rte-area'); if (a) rteSeed(a); }, true);
 document.addEventListener('focusin', (e) => { const a = e.target.closest && e.target.closest('.rte-area'); if (a) { rteSeed(a); rteState(a); } });
 document.addEventListener('input', (e) => {
