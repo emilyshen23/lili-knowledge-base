@@ -58,7 +58,7 @@ const columns = () => clamp(Math.round((innerWidth - 40) / 360), 2, 5);
 // Pictures read across in rows, so a row number says how far down the page something sits
 function plant(all, cols) {
   const put = PLANTED.map((id) => all.find((p) => p.it.id === id)).filter(Boolean), list = all.filter((p) => !put.includes(p));
-  const row = Math.ceil((innerHeight - 64) / (((innerWidth - 40) / cols) * 0.63 + 12));
+  const row = Math.floor((innerHeight - 64) / (((innerWidth - 40) / cols) * 0.63 + 12));
   const spots = [row * cols + 1, row * cols + Math.min(cols, 4) - 1, (row + 1) * cols + (cols > 2 ? 2 : 0)].sort((a, b) => a - b);
   put.forEach((p, i) => list.splice(Math.min(spots[i], list.length), 0, p));
   return list;
