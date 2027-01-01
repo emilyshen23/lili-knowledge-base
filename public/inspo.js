@@ -15,6 +15,7 @@ const loved = [];
 
 /* ---------- what shows, and on which page ---------- */
 const thumb = (it) => { const m = (it.media || [])[0]; return m ? x.safeSrc(m.kind === 'video' ? m.poster : m.url) : ''; };
+const clip = (it) => { const m = (it.media || [])[0]; return m && m.kind === 'video' ? x.safeSrc(m.url) : ''; };
 function facts(it) {
   const chains = x.inFolders(it).map((id) => x.fchain(id)), names = chains.flat().map((f) => f.name).join(' / ');
   const portfolio = /portfolio/i.test(names) || (it.tags || []).includes('portfolio');
@@ -23,7 +24,7 @@ function facts(it) {
   return { portfolio, personal, motion: /motion|microinteraction/i.test(names) || (it.disciplines || []).includes('motion'), names };
 }
 function gather() {
-  pool = x.items().filter((it) => thumb(it) && it.type !== 'workflow').map((it) => ({ it, src: thumb(it), ...facts(it) })).filter((p) => !p.personal).sort((a, b) => (b.it.createdAt || 0) - (a.it.createdAt || 0));
+  pool = x.items().filter((it) => thumb(it) && it.type !== 'workflow').map((it) => ({ it, src: thumb(it), clip: clip(it), ...facts(it) })).filter((p) => !p.personal).sort((a, b) => (b.it.createdAt || 0) - (a.it.createdAt || 0));
   const tool = (p) => !p.portfolio && /design resources|\btools?\b/i.test(p.names) && p.it.type !== 'reference';
   pages = [['All', () => true], ['Saved', (p) => !p.portfolio && !tool(p)], ['Portfolios', (p) => p.portfolio], ['Motion', (p) => p.motion], ['Tools', tool]]
     .map(([name, test]) => ({ name, list: pool.filter(test) })).filter((p) => p.list.length);
@@ -70,11 +71,38 @@ function show(i) {
   $('.in-tabs', el).innerHTML = pages.map((p, n) => `<button type="button" data-page="${n}" ${n === page ? 'aria-current="page"' : ''}>${x.esc(p.name)}</button>`).join('');
   const wall = $('.in-wall', el);
   const cols = el._cols = columns(), list = plant(pages[page].list, cols), stacks = Array.from({ length: cols }, () => '');
-  list.forEach((p, n) => { stacks[n % cols] += `<button type="button" class="in-tile" data-id="${x.esc(p.it.id)}" aria-pressed="${loved.includes(p.it.id)}" aria-label="${x.esc(p.it.title || 'Untitled')}" style="--i:${Math.min(n, 14)}"><img src="${p.src}" alt="" crossorigin="anonymous" decoding="async" draggable="false"><i class="in-heart">${HEART}</i></button>`; });
+  list.forEach((p, n) => { stacks[n % cols] += `<button type="button" class="in-tile" data-id="${x.esc(p.it.id)}" aria-pressed="${loved.includes(p.it.id)}" aria-label="${x.esc(p.it.title || 'Untitled')}" style="--i:${Math.min(n, 14)}"><img src="${p.src}" alt="" crossorigin="anonymous" decoding="async" draggable="false">${p.clip && !still() ? `<video data-src="${p.clip}" crossorigin="anonymous" muted loop playsinline preload="none" aria-hidden="true"></video>` : ''}<i class="in-heart">${HEART}</i></button>`; });
+  quiet();
   wall.innerHTML = stacks.map((h) => `<div class="in-col">${h}</div>`).join('');
   wall.style.setProperty('--from', back ? '-26px' : '26px');
   $('.in-scroll', el).scrollTop = 0;
+  watchClips(wall);
   settle(wall);
+}
+// Moving references play while they're on screen and stop when they leave it. They start loading
+// a little before you reach them, and the still picture stays until the first frame is ready.
+let eyes = [];
+function quiet() { eyes.forEach((o) => o.disconnect()); eyes = []; if (el) el.querySelectorAll('.in-tile video').forEach((v) => v.pause()); }
+function watchClips(wall) {
+  const clips = [...wall.querySelectorAll('video')], root = $('.in-scroll', el);
+  if (!clips.length) return;
+  const near = new IntersectionObserver((es) => es.forEach(({ target: v, isIntersecting }) => { if (isIntersecting && !v.src) { v.preload = 'auto'; v.src = v.dataset.src; } }), { root, rootMargin: '700px 0px' });
+  const seen = new IntersectionObserver((es) => es.forEach(({ target: v, isIntersecting }) => {
+    if (!isIntersecting) return v.pause();
+    if (!v.src) v.src = v.dataset.src;
+    v.play().catch(() => {});
+  }), { root, threshold: 0.25 });
+  eyes = [near, seen];
+  clips.forEach((v) => { v.muted = true; v.addEventListener('playing', () => v.classList.add('on'), { once: true }); near.observe(v); seen.observe(v); });
+}
+// The frame a clip is showing right now, so a flying copy matches what you see
+function frameOf(tile) {
+  const v = tile && $('video.on', tile);
+  if (!v || !v.videoWidth) return null;
+  const s = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement('canvas');
+  c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s);
+  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  return c;
 }
 // Pictures come in all heights, so once they've loaded, slide the placed ones within their
 // columns until they all sit just past the first screen. Nothing on screen moves.
@@ -105,8 +133,9 @@ function love(id) {
   // A copy drops into the hand of cards behind the button
   const card = $(`.in-fan [data-id="${CSS.escape(id)}"]`, el);
   if (!card) return;
-  const a = $('img', tile).getBoundingClientRect(), b = card.getBoundingClientRect(), fly = document.createElement('img');
-  fly.src = p.src; fly.crossOrigin = 'anonymous'; fly.className = 'in-fly';
+  const a = $('img', tile).getBoundingClientRect(), b = card.getBoundingClientRect(), fly = frameOf(tile) || document.createElement('img');
+  if (fly.tagName === 'IMG') { fly.crossOrigin = 'anonymous'; fly.src = p.src; }
+  fly.className = 'in-fly';
   fly.style.cssText = `left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px`;
   el.appendChild(fly);
   const dx = b.left + b.width / 2 - a.left - a.width / 2, dy = b.top + b.height / 2 - a.top - a.height / 2, s = b.width / a.width;
@@ -137,7 +166,7 @@ function dock() {
 function brief(list) {
   return `Use ${list.length === 1 ? 'this visual reference' : `these ${list.length} visual references`}. Open each image and look at layout, type, colour and motion.\n\n` + list.map((p, i) => {
     const { it } = p, img = new URL(p.src.replace(/&amp;/g, '&'), location.href).href, own = (it.summary || (it.type !== 'person' && it.body) || '').trim();
-    return [`${i + 1}. ${it.title || 'Untitled'}`, `   Image: ${img}`, x.isHttps(it.url) ? `   Link: ${it.url}` : '', own && own !== it.title && own.length < 400 ? `   Why I saved it: ${own.replace(/\s+/g, ' ')}` : ''].filter(Boolean).join('\n');
+    return [`${i + 1}. ${it.title || 'Untitled'}`, `   Image: ${img}`, p.clip ? `   Video: ${new URL(p.clip.replace(/&amp;/g, '&'), location.href).href}` : '', x.isHttps(it.url) ? `   Link: ${it.url}` : '', own && own !== it.title && own.length < 400 ? `   Why I saved it: ${own.replace(/\s+/g, ' ')}` : ''].filter(Boolean).join('\n');
   }).join('\n\n');
 }
 
@@ -170,8 +199,9 @@ function makeGL(canvas) {
 const loadImg = (src) => new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = no; i.src = src.replace(/&amp;/g, '&'); });
 // Shrinks a picture for the animation and finds a colour from it for the ripple
 function shrink(img) {
-  const s = Math.min(1, 720 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+  const s = Math.min(1, 720 / Math.max(w, h)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(h * s));
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   const k = document.createElement('canvas'); k.width = k.height = 12;
   const g = k.getContext('2d'); g.drawImage(c, 0, 0, 12, 12);
@@ -194,7 +224,7 @@ async function pull(list) {
   const view = { top: 60, bottom: H };
   // Where each one starts: its tile if you can see it, otherwise the hand behind the button
   const fan = $('.in-send', el).getBoundingClientRect(), hx = fan.left + fan.width / 2, hy = fan.top - 20;
-  const ready = (await Promise.all(air.map(async (p) => { try { return { p, img: shrink(await loadImg(p.src)) }; } catch { return null; } }))).filter(Boolean);
+  const ready = (await Promise.all(air.map(async (p) => { try { return { p, img: shrink(frameOf($(`.in-tile[data-id="${CSS.escape(p.it.id)}"]`, el)) || await loadImg(p.src)) }; } catch { return null; } }))).filter(Boolean);
   const kit = el._kit || (el._kit = makeGL(cv));
   if (!kit || !ready.length) throw new Error('no picture animation');
   const { gl, u, count } = kit, n = ready.length, cx = hx, cy = fan.top + fan.height / 2;
@@ -312,7 +342,7 @@ export function openInspo() {
 }
 export function closeInspo() { if (isOpen) close(true); }
 function close(fromHash) {
-  isOpen = false;
+  isOpen = false; quiet();
   document.documentElement.classList.remove('in-on');
   el.classList.add('closing');
   setTimeout(() => { if (!isOpen) el.hidden = true; }, still() ? 0 : 180);

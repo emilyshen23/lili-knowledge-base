@@ -1,12 +1,13 @@
 // POST ?id=…&mode=auto|screenshot|og — gets a preview image for a link and saves it as the card image.
 // &image=… uses a given picture instead, for X posts, whose pages often leave theirs out.
+// &video=… adds a post's video, so the card moves; the current picture stays as its still.
 // Portfolios and people get a real screenshot first; everything else tries the page's share image first.
 import { json, fail, param, route } from '../lib/http.js';
 import { store } from '../lib/db.js';
 import { domain, folderChain } from '../lib/model.js';
 import { fetchMeta } from '../lib/meta.js';
-import { screenshot, keepImage, NO_SCREENSHOT } from '../lib/preview.js';
-import { deleteFiles } from '../lib/blob.js';
+import { screenshot, keepImage, keepVideo, NO_SCREENSHOT } from '../lib/preview.js';
+import { deleteFiles, mediaUrls } from '../lib/blob.js';
 
 export const POST = route(async (request) => {
   const id = param(request, 'id');
@@ -17,6 +18,18 @@ export const POST = route(async (request) => {
   if (!item) return fail('Item not found', 404);
   if (!/^https?:\/\//i.test(item.url || '')) {
     const updated = await db.patch('items', id, { preview: 'none' });
+    return json({ item: updated });
+  }
+
+  const clip = param(request, 'video') || '';
+  if (clip) {
+    if (!/^https:\/\/(video\.twimg\.com|dms\.licdn\.com)\//.test(clip)) return fail('Only videos from X and LinkedIn posts can be used here');
+    const [first, ...others] = item.media || [];
+    const poster = first && (first.kind === 'video' ? first.poster : first.url);
+    const url = await keepVideo(clip, `${id}-clip`);
+    if (!url) return fail('Couldn’t get that video', 502);
+    const updated = await db.patch('items', id, { media: [{ url, kind: 'video', ...(poster ? { poster } : {}), source: 'og' }, ...others], preview: 'done' });
+    if (first && first.kind === 'video') await deleteFiles([first.url]);
     return json({ item: updated });
   }
 
@@ -61,6 +74,6 @@ export const POST = route(async (request) => {
   const old = (item.media || []).filter((m) => m.source === 'og' || m.source === 'screenshot');
   const rest = (item.media || []).filter((m) => m.source !== 'og' && m.source !== 'screenshot');
   const updated = await db.patch('items', id, { media: [{ url, kind: 'image', source }, ...rest], preview: 'done' });
-  await deleteFiles(old.map((m) => m.url));
+  await deleteFiles(mediaUrls(old));
   return json({ item: updated, rateLimited });
 });
