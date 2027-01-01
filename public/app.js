@@ -1,5 +1,5 @@
 // Emily's library — front end. Talks to the /api routes; all data lives in Postgres + Vercel Blob.
-import { initInspo, openInspo, closeInspo } from './inspo.js';
+import { initInspo, openInspo, closeInspo, inspoBusy } from './inspo.js';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const enc = encodeURIComponent;
@@ -2324,6 +2324,36 @@ async function boot() {
 const bootInspo = location.hash === '#inspo';
 readHash();
 boot().then(() => { if ((bootInspo || wantInspo) && loaded) startInspo(); });
+
+/* ---------- staying up to date ---------- */
+// A tab left open keeps the version it started with. When you come back to it, this checks for a
+// newer one and reloads, or offers to if you're in the middle of something. Previews never change,
+// so they say what they are and link to the live site.
+let version = null, checking = false;
+async function checkVersion() {
+  if (checking || document.hidden) return;
+  checking = true;
+  try {
+    const v = await api('/api/version');
+    if (version === null) {
+      version = v.version;
+      if (v.preview && /^https:\/\//.test(v.live)) {
+        const a = document.createElement('a');
+        a.className = 'pv-badge'; a.href = v.live + location.hash; a.textContent = 'Preview copy. Open the live hub';
+        document.body.append(a);
+      }
+    } else if (v.version && v.version !== version) {
+      const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+      if (!openId && !typing && !editingBody && !inspoBusy() && !document.querySelector('.scrim.open, .confirm:not([hidden])')) location.reload();
+      else if (!inspoBusy()) toast('There’s a newer version of your hub', { action: 'Refresh', onAction: () => location.reload(), ms: 12000 });
+    }
+  } catch {}
+  checking = false;
+}
+checkVersion();
+document.addEventListener('visibilitychange', checkVersion);
+addEventListener('focus', checkVersion);
+setInterval(checkVersion, 5 * 60 * 1000);
 
 /* ---------- glass orb cursor (mouse and trackpad only) ---------- */
 if (matchMedia('(pointer: fine)').matches && matchMedia('(hover: hover)').matches) {

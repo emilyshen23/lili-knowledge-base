@@ -377,6 +377,7 @@ export function openInspo() {
   if (document.activeElement) document.activeElement.blur();
   page = 0; show(0); dock();
 }
+export const inspoBusy = () => isOpen && (busy || loved.length > 0);
 export function closeInspo() { if (!isOpen) return false; close(true); return true; }
 function close(fromHash) {
   isOpen = false; quiet();

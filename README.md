@@ -96,3 +96,9 @@ Motion here explains where you went, and the more often you see it the less of i
 3. In any chat, ask for "my latest inspo". It gets your note, the links, and one numbered picture of the set.
 
 Anyone who has that address can read your last 20 sends and their notes, the same way anyone can view the site. Notes about people are left out.
+
+## Staying up to date
+
+A tab left open checks `/api/version` when you come back to it, and every five minutes. If a newer
+version is live it reloads, or offers a Refresh button if you have something open. Preview links are
+fixed copies that never update, so they show a button to the live hub.
