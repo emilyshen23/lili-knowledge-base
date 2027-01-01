@@ -1,9 +1,10 @@
 // POST ?id=…&mode=auto|screenshot|og — gets a preview image for a link and saves it as the card image.
+// &image=… uses a given picture instead, for X posts, whose pages often leave theirs out.
 // Portfolios and people get a real screenshot first; everything else tries the page's share image first.
 import { json, fail, param, route } from '../lib/http.js';
 import { store } from '../lib/db.js';
 import { domain, folderChain } from '../lib/model.js';
-import { fetchMeta, postImage } from '../lib/meta.js';
+import { fetchMeta } from '../lib/meta.js';
 import { screenshot, keepImage, NO_SCREENSHOT } from '../lib/preview.js';
 import { deleteFiles } from '../lib/blob.js';
 
@@ -29,11 +30,18 @@ export const POST = route(async (request) => {
   let url = null;
   let source = null;
   let rateLimited = false;
+  const given = param(request, 'image') || '';
+  if (given) {
+    if (!/^https:\/\/pbs\.twimg\.com\//.test(given)) return fail('Only pictures from X posts can be used here');
+    url = await keepImage(given, `${id}-og`);
+    if (!url) return fail('Couldn’t get that picture', 502);
+    source = 'og';
+    steps = [];
+  }
   for (const step of steps) {
     if (step === 'og') {
       const page = await fetchMeta(item.url);
       if (page.image) url = await keepImage(page.image, `${id}-og`);
-      if (!url) { const img = await postImage(item.url); if (img) url = await keepImage(img, `${id}-og`); }
       if (url) source = 'og';
     } else {
       const shot = await screenshot(item.url);
