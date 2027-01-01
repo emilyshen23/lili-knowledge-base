@@ -58,7 +58,7 @@ const columns = () => clamp(Math.round((innerWidth - 40) / 360), 2, 5);
 // Pictures read across in rows, so a row number says how far down the page something sits
 function plant(all, cols) {
   const put = PLANTED.map((id) => all.find((p) => p.it.id === id)).filter(Boolean), list = all.filter((p) => !put.includes(p));
-  const row = Math.floor((innerHeight - 64) / (((innerWidth - 40) / cols) * 0.63 + 12));
+  const row = Math.ceil((innerHeight - 64) / (((innerWidth - 40) / cols) * 0.63 + 12));
   const spots = [row * cols + 1, row * cols + Math.min(cols, 4) - 1, (cols > 2 ? row : row + 1) * cols + (cols > 2 ? 2 : 0)].sort((a, b) => a - b);
   put.forEach((p, i) => list.splice(Math.min(spots[i], list.length), 0, p));
   return list;
@@ -79,7 +79,7 @@ function show(i) {
 // Pictures come in all heights, so once they've loaded, slide the placed ones within their
 // columns until they all sit just past the first screen. Nothing on screen moves.
 async function settle(wall) {
-  const line = innerHeight * 1.02, tiles = [...wall.querySelectorAll('.in-tile')].filter((t) => t.offsetTop < line * 2.2);
+  const line = innerHeight * 1.02, tiles = [...wall.children].flatMap((c) => [...c.children].slice(0, 7));
   await Promise.all(tiles.map((t) => $('img', t).decode().catch(() => {})));
   if (!wall.isConnected || !wall.contains(tiles[0]) || $('.in-scroll', el).scrollTop > 40) return;
   for (const id of PLANTED) {
