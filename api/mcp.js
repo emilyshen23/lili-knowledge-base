@@ -3,7 +3,7 @@
 // It only reads what was sent from Inspo. Nothing here can change the library.
 import { json } from '../lib/http.js';
 import { store } from '../lib/db.js';
-import { readPicks, shareable } from '../lib/picks.js';
+import { readPicks, shareable, letter } from '../lib/picks.js';
 import { readLocalFile } from '../lib/blob.js';
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
@@ -12,7 +12,7 @@ const TOOLS = [
   {
     name: 'get_latest_inspo',
     title: 'Get latest inspo',
-    description: 'The visual design references most recently sent from Emily’s resource hub, with the note on how to use them and one numbered picture showing all of them. Use it when asked for "my latest inspo", "my references", "my picks" or "what I just sent from my resource hub". For an earlier set, pass `back` (1 = the one before the latest).',
+    description: 'The visual design references most recently sent from Emily’s resource hub, with the note on how to use them and one picture showing all of them, lettered A, B, C. The note may use those letters. Use it when asked for "my latest inspo", "my references", "my picks" or "what I just sent from my resource hub". For an earlier set, pass `back` (1 = the one before the latest).',
     inputSchema: { type: 'object', properties: { back: { type: 'integer', minimum: 0, maximum: 19, description: 'How many sets to go back. 0 is the latest.' } }, additionalProperties: false },
     annotations: { title: 'Get latest inspo', ...READ },
   },
@@ -49,15 +49,16 @@ async function call(name, args) {
   }
   const back = Number.isInteger(args.back) ? args.back : 0, p = picks[back];
   if (!p) return { content: [text(`There are only ${picks.length} saved sets.`)], isError: true };
+  const mark = (n) => (p.letters ? letter(n) : n + 1);
   const list = p.items.map((i, n) => {
-    if (!i) return `${n + 1}. No longer in the library`;
+    if (!i) return `${mark(n)}. No longer in the library`;
     const m = (i.media || [])[0], still = m && (m.kind === 'video' ? m.poster : m.url), why = (i.summary || '').trim();
-    return [`${n + 1}. ${i.title || 'Untitled'}`, still && `   Image: ${still}`, m && m.kind === 'video' && `   Video: ${m.url}`, i.url && `   Link: ${i.url}`, why && why.length < 400 && `   Why it was saved: ${why}`].filter(Boolean).join('\n');
+    return [`${mark(n)}. ${i.title || 'Untitled'}`, still && `   Image: ${still}`, m && m.kind === 'video' && `   Video: ${m.url}`, i.url && `   Link: ${i.url}`, why && why.length < 400 && `   Why it was saved: ${why}`].filter(Boolean).join('\n');
   });
   const pic = p.sheet ? await picture(p.sheet) : null;
   return {
     content: [
-      text(`Sent ${new Date(p.at).toISOString()}\n\nHow to use them: ${p.note || '(no note was left; ask if it is unclear)'}\n\n${list.join('\n\n')}${pic ? '\n\nThe picture shows them with the same numbers.' : ''}`),
+      text(`Sent ${new Date(p.at).toISOString()}\n\nHow to use them: ${p.note || '(no note was left; ask if it is unclear)'}\n\n${list.join('\n\n')}${pic ? '\n\nThe picture shows them with the same ' + (p.letters ? 'letters.' : 'numbers.') : ''}`),
       ...(pic ? [{ type: 'image', data: pic, mimeType: 'image/jpeg' }] : []),
     ],
   };

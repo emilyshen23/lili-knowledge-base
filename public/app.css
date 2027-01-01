@@ -835,6 +835,21 @@ html.in-on .toast { z-index: 110; }
 .in-tile[aria-pressed=true] .in-heart svg { fill: var(--heart); stroke: var(--heart); }
 @media (hover: none) { .in-heart { opacity: 1; } }
 .in-dim { position: absolute; inset: 0; z-index: 4; background: var(--bg); opacity: 0; pointer-events: none; transition: opacity .25s; }
+/* While you write the note, what you hearted comes up from the hand to the centre, lettered */
+.in-stage { position: absolute; inset: 0; z-index: 4; pointer-events: none; transform-origin: 50% 28px; transition: transform .2s var(--out); }
+.in-card { position: absolute; margin: 0; }
+.in-card figcaption { position: absolute; left: 50%; bottom: calc(100% + 8px); translate: -50%; min-width: 28px; height: 28px; padding: 0 8px; border-radius: 99px; background: var(--ink); color: var(--bg); font-size: 14.5px; font-weight: 600; line-height: 28px; text-align: center; opacity: 0; transition: opacity .12s; }
+.in.staged .in-card figcaption { opacity: 1; transition: opacity .25s .24s ease-out; }
+.in-shot { position: relative; width: 100%; height: 100%; transform-origin: 0 0; clip-path: inset(0 0 0 0 round 10px); transition: transform .28s var(--out), clip-path .28s var(--out), opacity .16s .1s; }
+.in.staged .in-shot { pointer-events: auto; transition: transform .46s var(--d, 0s) var(--out), clip-path .46s var(--d, 0s) var(--out), opacity .2s var(--d, 0s); }
+.in-stage.set .in-shot { transition: none; }
+.in-shot :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; background: #181818; }
+.in-shot video { opacity: 0; transition: opacity .25s; }
+.in-shot video.on { opacity: 1; }
+.in-shot.away { visibility: hidden; }
+.in.staged .in-dim { opacity: .93; pointer-events: auto; }
+.in:is(.staged, .unstaging) .in-fan { opacity: 0; pointer-events: none; transition: none; }
+.in.sending .in-card figcaption, .in.sending .in-shot { opacity: 0; transition: opacity .12s; }
 .in-gl { position: absolute; inset: 0; z-index: 5; width: 100%; height: 100%; pointer-events: none; }
 .in-dock { position: absolute; left: 50%; bottom: 28px; z-index: 6; width: 0; display: flex; flex-direction: column; align-items: center; transform: translateY(16px); opacity: 0; visibility: hidden; transition: transform .2s var(--out), opacity .2s, visibility 0s .2s; }
 .in-dock.on { transform: none; opacity: 1; visibility: visible; transition: transform .2s var(--out), opacity .2s; }

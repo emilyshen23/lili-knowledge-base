@@ -1,5 +1,6 @@
 // Inspo: a pictures-only way to gather visual references for an AI agent. Flip between pages,
 // heart what you like, press Send: everything you hearted gathers over the button and is pulled in.
+// While you write the note they come to the centre, lettered, so the note can say "A" or "B".
 // "Send" copies them to the clipboard and saves them, with your note, as the latest picks, which
 // Claude can read through api/mcp.js. Nothing here changes the library itself.
 const $ = (s, r = document) => r.querySelector(s);
@@ -12,7 +13,10 @@ const PLANTED = ['seed-v5-globe', 'seed-v5-circular', 'seed-v5-streak'];
 const MAX_FLY = 24; // pictures in the air at once; any beyond this are still sent
 
 let x = null, el = null, isOpen = false, busy = false, pages = [], page = 0, pool = [];
-const loved = [];
+const loved = [], shape = new Map();
+const picked = () => loved.map((id) => pool.find((p) => p.it.id === id)).filter(Boolean);
+// A, B … Z, AA, AB: the same letters on screen, in the copied text and in what Claude reads
+const letter = (i) => (i > 25 ? letter(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26));
 
 /* ---------- what shows, and on which page ---------- */
 const thumb = (it) => { const m = (it.media || [])[0]; return m ? x.safeSrc(m.kind === 'video' ? m.poster : m.url) : ''; };
@@ -41,6 +45,7 @@ function build() {
   el.innerHTML = `<header class="in-top"><div class="brand in-brand"><div class="logo">E</div><div class="mode" role="group" aria-label="View"><button type="button" data-in="close" aria-pressed="false" title="Library (Esc)">Library</button><button type="button" aria-pressed="true">Inspo</button></div></div><nav class="in-tabs" aria-label="Pages"></nav></header>
   <div class="in-scroll"><div class="in-wall"></div></div>
   <div class="in-dim"></div>
+  <div class="in-stage"></div>
   <canvas class="in-gl" aria-hidden="true"></canvas>
   <div class="in-dock"><div class="in-fan"></div><div class="in-rings" aria-hidden="true"></div>
     <div class="in-bar"><div class="in-note"><textarea rows="1" maxlength="2000" placeholder="Type how you want references to be used" aria-label="How you want the references to be used"></textarea></div>
@@ -48,9 +53,17 @@ function build() {
     <p class="in-next">Copied. Paste it in your agent</p></div>
   <div class="in-live" role="status"></div>`;
   document.body.appendChild(el);
+  const field = $('.in-note textarea', el), held = $('.in-dock', el);
+  field.addEventListener('focus', stage);
+  // Switching to another window keeps them up: only moving on inside the page puts them back
+  held.addEventListener('focusout', () => setTimeout(() => { if (staged && !busy && !held.contains(document.activeElement)) unstage(); }));
+  // Keep typing while pressing a picture or Send
+  el.addEventListener('mousedown', (e) => { if (staged && !e.target.closest('.in-note')) e.preventDefault(); });
+  new ResizeObserver(fitStage).observe($('.in-bar', el));
   el.addEventListener('click', (e) => {
     if (busy || e.target.closest('.in-note')) return;
-    if (e.detail && document.activeElement && el.contains(document.activeElement)) document.activeElement.blur();
+    if (staged && !e.target.closest('.in-dock')) { if (!e.target.closest('.in-card')) { field.blur(); unstage(); } return; }
+    if (e.detail && !staged && document.activeElement && el.contains(document.activeElement)) document.activeElement.blur();
     const b = e.target.closest('[data-in]'), t = e.target.closest('[data-id]'), p = e.target.closest('[data-page]');
     if (p) return show(+p.dataset.page);
     if (b) return b.dataset.in === 'close' ? close() : send();
@@ -126,6 +139,8 @@ async function settle(wall) {
 function love(id) {
   const i = loved.indexOf(id), tile = $(`.in-tile[data-id="${CSS.escape(id)}"]`, el), p = pool.find((v) => v.it.id === id);
   if (i >= 0) loved.splice(i, 1); else loved.push(id);
+  const pic = tile && $('img', tile);
+  if (pic && pic.naturalWidth) shape.set(id, pic.naturalWidth / pic.naturalHeight);
   if (tile) {
     tile.setAttribute('aria-pressed', String(i < 0));
     if (i < 0 && !still()) $('.in-heart', tile).animate([{ transform: 'scale(.8)' }, { transform: 'scale(1.1)', offset: 0.5 }, { transform: 'none' }], { duration: 200, easing: 'ease-out' });
@@ -166,11 +181,113 @@ function dock() {
   n.textContent = loved.length;
 }
 
+/* ---------- the stage: what you hearted, lettered, in the centre while you write the note ---------- */
+const TOP = 28, LABEL = 36, GAP = 20;
+let staged = null;
+// Every picture gets the same height, in whichever number of rows makes that height largest
+function arrange(ars, W, H) {
+  const n = ars.length, sum = [0];
+  ars.forEach((a, i) => sum.push(sum[i] + a));
+  let best = null, cost = sum.map((v) => v * v), cuts = [sum.map(() => 0)];
+  for (let rows = 1; rows <= n; rows++) {
+    if (rows > 1) {
+      const next = [], cut = [];
+      for (let e = 0; e <= n; e++) { next[e] = Infinity; for (let b = rows - 1; b < e; b++) { const c = cost[b] + (sum[e] - sum[b]) ** 2; if (c < next[e]) { next[e] = c; cut[e] = b; } } }
+      cost = next; cuts.push(cut);
+    }
+    const ends = [n];
+    for (let k = rows - 1; k > 0; k--) ends.unshift(cuts[k][ends[0]]);
+    const lines = ends.map((e, k) => [k ? ends[k - 1] : 0, e]);
+    const h = Math.min(620, (H - (rows - 1) * GAP) / rows - LABEL, ...lines.map(([b, e]) => (W - (e - b - 1) * GAP) / (sum[e] - sum[b])));
+    if (!best || h > best.h + 1) best = { h, lines };
+  }
+  const { h, lines } = best, spots = [];
+  let y = (H - lines.length * (h + LABEL) - (lines.length - 1) * GAP) / 2;
+  for (const [b, e] of lines) {
+    let left = (W - (sum[e] - sum[b]) * h - (e - b - 1) * GAP) / 2;
+    for (let i = b; i < e; i++) { spots.push({ x: left, y: y + LABEL, w: ars[i] * h, h }); left += ars[i] * h + GAP; }
+    y += h + LABEL + GAP;
+  }
+  return spots;
+}
+const floor = () => $('.in-bar', el).getBoundingClientRect().top - 24;
+function place() {
+  const side = innerWidth > 640 ? 48 : 16, H = floor() - TOP;
+  staged.H = H; staged.k = 1;
+  $('.in-stage', el).style.transform = '';
+  arrange(staged.cards.map((c) => c.ar), innerWidth - side * 2, H).forEach((s, i) => {
+    const c = staged.cards[i];
+    Object.assign(c, { x: s.x + side, y: s.y + TOP, w: s.w, h: s.h });
+    c.node.style.cssText = `left:${c.x}px;top:${c.y}px;width:${c.w}px;height:${c.h}px`;
+  });
+}
+// A longer note makes the box taller, so the pictures ease up out of its way
+function fitStage() {
+  if (!staged || busy) return;
+  staged.k = Math.min(1, (floor() - TOP) / staged.H);
+  $('.in-stage', el).style.transform = staged.k < 0.999 ? `scale(${staged.k})` : '';
+}
+// Puts a card exactly over its small copy in the hand: same crop, same tilt
+function toHand(c) {
+  const k = staged.k, cx = innerWidth / 2, mini = [...$('.in-fan', el).children].find((n) => n.dataset.id === c.id), box = (mini || $('.in-fan', el)).getBoundingClientRect();
+  const s = Math.max(92 / c.w, 68 / c.h), cw = 92 / s, ch = 68 / s, deg = mini ? parseFloat(mini.style.getPropertyValue('--r')) : 0, t = (deg * Math.PI) / 180;
+  const px = (c.w / 2) * s, py = (ch / 2) * s;
+  const fx = (box.left + box.width / 2 - cx) / k + cx, fy = (box.top + box.height / 2 - TOP) / k + TOP, z = 1 / k;
+  const dx = fx - c.x - (px * Math.cos(t) - py * Math.sin(t)) * z, dy = fy - c.y - (px * Math.sin(t) + py * Math.cos(t)) * z;
+  c.shot.style.transform = `translate(${dx}px,${dy}px) rotate(${deg}deg) scale(${s * z})`;
+  c.shot.style.clipPath = `inset(0 ${(c.w - cw) / 2}px ${c.h - ch}px ${(c.w - cw) / 2}px round ${8 / s}px)`;
+  c.shot.style.opacity = mini ? 1 : 0;
+}
+function stage() {
+  const list = picked();
+  if (busy || !list.length) return;
+  const box = $('.in-stage', el);
+  if (staged && !staged.going) return;
+  if (staged) { // Called back before they had landed: turn round from wherever they are
+    clearTimeout(staged.going); staged.going = 0;
+    el.classList.remove('unstaging');
+  } else {
+    box.innerHTML = list.map((p, i) => `<figure class="in-card" data-id="${x.esc(p.it.id)}"><figcaption>${letter(i)}</figcaption><div class="in-shot"><img src="${p.src}" alt="${x.esc(`Reference ${letter(i)}: ${p.it.title || 'Untitled'}`)}" crossorigin="anonymous" draggable="false">${p.clip && !still() ? `<video src="${p.clip}" crossorigin="anonymous" muted loop playsinline aria-hidden="true"></video>` : ''}</div></figure>`).join('');
+    staged = { k: 1, going: 0, cards: [...box.children].map((node, i) => ({ node, id: list[i].it.id, shot: $('.in-shot', node), ar: clamp(shape.get(list[i].it.id) || 1.5, 0.5, 2.6) })) };
+    place();
+    if (!still()) {
+      box.classList.add('set');
+      staged.cards.forEach((c, i) => { toHand(c); c.shot.style.setProperty('--d', `${Math.min(i * 25, 150)}ms`); });
+      box.offsetWidth; // Start from the hand, not from the centre
+      box.classList.remove('set');
+    }
+    quiet(); // Only the lettered ones move now
+    box.querySelectorAll('video').forEach((v) => { v.muted = true; v.addEventListener('playing', () => v.classList.add('on'), { once: true }); v.play().catch(() => {}); });
+  }
+  el.classList.add('staged');
+  staged.cards.forEach(({ shot }) => { shot.style.transform = shot.style.clipPath = shot.style.opacity = ''; });
+}
+function unstage() {
+  if (!staged || staged.going) return;
+  el.classList.remove('staged');
+  if (still()) return clearStage(true);
+  staged.cards.forEach(toHand);
+  el.classList.add('unstaging');
+  staged.going = setTimeout(() => clearStage(true), 290);
+}
+function clearStage(wake) {
+  if (!staged) return;
+  clearTimeout(staged.going);
+  staged = null;
+  el.classList.remove('staged', 'unstaging');
+  const box = $('.in-stage', el);
+  box.querySelectorAll('video').forEach((v) => { v.pause(); v.removeAttribute('src'); });
+  box.innerHTML = ''; box.style.transform = '';
+  if (wake && isOpen) watchClips($('.in-wall', el));
+}
+// Where a hearted picture can be seen right now: on the stage, or else on the wall
+const seat = (id) => $(`.in-card[data-id="${CSS.escape(id)}"] .in-shot`, el) || $(`.in-tile[data-id="${CSS.escape(id)}"]`, el);
+
 /* ---------- what the agent gets ---------- */
 function brief(list, note) {
-  return (note ? `How to use these references: ${note}\n\n` : '') + `Use ${list.length === 1 ? 'this visual reference' : `these ${list.length} visual references`}. Open each image and look at layout, type, colour and motion.\n\n` + list.map((p, i) => {
+  return (note ? `How to use these references: ${note}\n\n` : '') + `Use ${list.length === 1 ? 'this visual reference' : `these ${list.length} visual references`}. Open each image and look at layout, type, colour and motion.${note ? ' The letters in the note match the list.' : ''}\n\n` + list.map((p, i) => {
     const { it } = p, img = new URL(p.src.replace(/&amp;/g, '&'), location.href).href, own = (it.summary || (it.type !== 'person' && it.body) || '').trim();
-    return [`${i + 1}. ${it.title || 'Untitled'}`, `   Image: ${img}`, p.clip ? `   Video: ${new URL(p.clip.replace(/&amp;/g, '&'), location.href).href}` : '', x.isHttps(it.url) ? `   Link: ${it.url}` : '', own && own !== it.title && own.length < 400 ? `   Why I saved it: ${own.replace(/\s+/g, ' ')}` : ''].filter(Boolean).join('\n');
+    return [`${letter(i)}. ${it.title || 'Untitled'}`, `   Image: ${img}`, p.clip ? `   Video: ${new URL(p.clip.replace(/&amp;/g, '&'), location.href).href}` : '', x.isHttps(it.url) ? `   Link: ${it.url}` : '', own && own !== it.title && own.length < 400 ? `   Why I saved it: ${own.replace(/\s+/g, ' ')}` : ''].filter(Boolean).join('\n');
   }).join('\n\n');
 }
 
@@ -202,11 +319,13 @@ function makeGL(canvas) {
 }
 const loadImg = (src) => new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = no; i.src = src.replace(/&amp;/g, '&'); });
 // Shrinks a picture for the animation and finds a colour from it for the ripple
-function shrink(img) {
-  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+function shrink(img, ar) {
+  const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
+  // Very long or wide ones are cropped on the stage, so they start out cropped the same way
+  const w = ar ? Math.min(W, H * ar) : W, h = ar ? Math.min(H, W / ar) : H;
   const s = Math.min(1, 720 / Math.max(w, h)), c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(h * s));
-  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  c.getContext('2d').drawImage(img, (W - w) / 2, 0, w, h, 0, 0, c.width, c.height);
   const k = document.createElement('canvas'); k.width = k.height = 12;
   const g = k.getContext('2d'); g.drawImage(c, 0, 0, 12, 12);
   const d = g.getImageData(0, 0, 12, 12).data;
@@ -222,16 +341,16 @@ function ring(color, big) {
   const end = () => r.remove();
   r.animate([{ transform: 'scale(1)', opacity: big ? 0.9 : 0.75 }, { transform: big ? 'scale(1.5,2.6)' : 'scale(1.25,1.8)', opacity: 0 }], { duration: big ? 560 : 420, easing: 'cubic-bezier(.1,.7,.3,1)' }).finished.then(end, end);
 }
-// One small numbered picture of the whole set, so Claude can see everything at a glance
+// One small lettered picture of the whole set, so Claude can see everything at a glance
 async function sheetOf(list) {
   const some = list.slice(0, 20), cols = Math.min(4, Math.ceil(Math.sqrt(some.length))), cw = some.length < 3 ? 440 : 300, ch = Math.round(cw * 0.8), gap = 10, lab = 26;
   const c = document.createElement('canvas'), g = c.getContext('2d');
   c.width = cols * (cw + gap) + gap; c.height = Math.ceil(some.length / cols) * (ch + lab + gap) + gap;
   g.fillStyle = '#111'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#fff'; g.font = '600 18px sans-serif';
-  const pics = await Promise.all(some.map((p) => frameOf($(`.in-tile[data-id="${CSS.escape(p.it.id)}"]`, el)) || loadImg(p.src).catch(() => null)));
+  const pics = await Promise.all(some.map((p) => frameOf(seat(p.it.id)) || loadImg(p.src).catch(() => null)));
   pics.forEach((im, i) => {
     const x0 = gap + (i % cols) * (cw + gap), y0 = gap + Math.floor(i / cols) * (ch + lab + gap);
-    g.fillText(String(i + 1), x0 + 2, y0 + 18);
+    g.fillText(letter(i), x0 + 2, y0 + 18);
     if (!im) return;
     const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height, s = Math.min(cw / w, ch / h);
     g.drawImage(im, x0, y0 + lab, w * s, h * s);
@@ -244,16 +363,16 @@ async function pull(list) {
   const W = innerWidth, H = innerHeight, cv = $('.in-gl', el), dpr = Math.min(2, devicePixelRatio || 1);
   const air = list.slice(-MAX_FLY);
   const view = { top: 60, bottom: H };
-  // Where each one starts: its tile if you can see it, otherwise the hand behind the button
+  // Where each one starts: the stage, or its tile if you can see it, otherwise the hand behind the button
   const fan = $('.in-send', el).getBoundingClientRect(), hx = W / 2, hy = fan.top - 20;
-  const ready = (await Promise.all(air.map(async (p) => { try { return { p, img: shrink(frameOf($(`.in-tile[data-id="${CSS.escape(p.it.id)}"]`, el)) || await loadImg(p.src)) }; } catch { return null; } }))).filter(Boolean);
+  const ready = (await Promise.all(air.map(async (p) => { try { return { p, img: shrink(frameOf(seat(p.it.id)) || await loadImg(p.src), staged && clamp(shape.get(p.it.id) || 1.5, 0.5, 2.6)) }; } catch { return null; } }))).filter(Boolean);
   const kit = el._kit || (el._kit = makeGL(cv));
   if (!kit || !ready.length) throw new Error('no picture animation');
   const { gl, u, count } = kit, n = ready.length, cx = hx, cy = fan.top + fan.height / 2;
   cv.width = W * dpr; cv.height = H * dpr; gl.viewport(0, 0, cv.width, cv.height);
   const box = clamp(132 - n * 4, 64, 116), rx = Math.min(W * 0.36, 150 + n * 9), ry = 128;
   const set = ready.map(({ p, img }, i) => {
-    const tile = $(`.in-tile[data-id="${CSS.escape(p.it.id)}"]`, el), r = tile && $('img', tile).getBoundingClientRect(), seen = r && r.width && r.bottom > view.top && r.top < view.bottom;
+    const tile = seat(p.it.id), r = tile && $('img', tile).getBoundingClientRect(), seen = r && r.width && r.bottom > view.top && r.top < view.bottom;
     const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img.c);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
@@ -298,12 +417,13 @@ async function pull(list) {
 }
 async function send() {
   if (busy || !loved.length) return;
-  const field = $('.in-note textarea', el), note = field.value.trim(), list = loved.map((id) => pool.find((p) => p.it.id === id)).filter(Boolean), d = $('.in-dock', el), b = $('.in-send', el);
+  const field = $('.in-note textarea', el), note = field.value.trim(), list = picked(), d = $('.in-dock', el), b = $('.in-send', el);
+  if (staged && staged.going) clearStage(true);
   busy = true;
   try { await navigator.clipboard.writeText(brief(list, note)); } catch { busy = false; x.toast('Couldn’t copy. Allow clipboard access and try again'); return; }
   field.blur();
   const sheet = await sheetOf(list).catch(() => null);
-  const saving = x.savePicks({ ids: list.map((p) => p.it.id), note, sheet }).then(() => true, () => false);
+  const saving = x.savePicks({ ids: list.map((p) => p.it.id), note, sheet, letters: true }).then(() => true, () => false);
   // Fix the width so the button can close to a dot and open again as "Sent"
   const w = b.offsetWidth, wide = $('.in-b', b).offsetWidth + 2;
   b.style.width = `${w}px`;
@@ -319,6 +439,7 @@ async function send() {
   b.classList.add('sent'); b.style.width = `${wide}px`;
   $('.in-live', el).textContent = `Sent to agent. ${next}`;
   loved.length = 0; field.value = '';
+  clearStage(true);
   el.querySelectorAll('.in-tile').forEach((t) => t.setAttribute('aria-pressed', 'false'));
   // The wall comes straight back while the button confirms
   el.classList.remove('sending'); el.classList.add('leaving');
@@ -330,6 +451,7 @@ async function send() {
 }
 function reset() {
   busy = false;
+  clearStage(true);
   const b = $('.in-send', el);
   el.classList.remove('sending', 'leaving');
   b.classList.remove('shut', 'sent'); b.style.width = ''; b.style.scale = '';
@@ -357,6 +479,8 @@ document.addEventListener('keydown', (e) => {
     const f = [...el.querySelectorAll('button, textarea')].filter((n) => n.offsetParent && getComputedStyle(n).visibility !== 'hidden'), i = f.indexOf(on);
     e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus(); return;
   }
+  // On Send with the references up: Escape puts them back, and the wall behind stays put
+  if (staged && !staged.going && k !== 'Enter') { if (k === 'Escape') { if (on) on.blur(); unstage(); } return; }
   if (k === 'Escape') close();
   else if (k === 'ArrowRight') show(page + 1);
   else if (k === 'ArrowLeft') show(page - 1);
@@ -365,7 +489,11 @@ document.addEventListener('keydown', (e) => {
   else return;
   e.preventDefault();
 }, true);
-addEventListener('resize', () => { if (isOpen && !busy && columns() !== el._cols) show(page); });
+addEventListener('resize', () => {
+  if (!isOpen || busy) return;
+  if (columns() !== el._cols) { show(page); if (staged) quiet(); }
+  if (staged && !staged.going) place();
+});
 export function initInspo(helpers) { x = helpers; }
 export function openInspo() {
   if (isOpen || !x) return;
@@ -383,6 +511,6 @@ function close(fromHash) {
   isOpen = false; quiet();
   document.documentElement.classList.remove('in-on');
   el.classList.add('closing');
-  setTimeout(() => { if (!isOpen) el.hidden = true; }, still() ? 0 : 180);
+  setTimeout(() => { if (!isOpen) { el.hidden = true; if (!busy) clearStage(); } }, still() ? 0 : 180);
   if (fromHash !== true) x.closed();
 }
