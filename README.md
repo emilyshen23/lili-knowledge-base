@@ -85,3 +85,13 @@ Motion here explains where you went, and the more often you see it the less of i
 - Things in order (stepping through items in the side panel): a 10px nudge with a crossfade.
 - One focus at a time: when a panel moves, what's inside it stays still.
 - Sending references from Inspo is the one bigger moment, and it stays near the button.
+
+## Connect it to Claude
+
+`api/mcp.js` is a small read-only MCP server, so Claude can read what you last sent from Inspo.
+
+1. In Claude, open Connectors, then **Add custom connector**.
+2. Paste `https://<your site>/api/mcp` and choose **No sign-in**.
+3. In any chat, ask for "my latest inspo". It gets your note, the links, and one numbered picture of the set.
+
+Anyone who has that address can read your last 20 sends and their notes, the same way anyone can view the site. Notes about people are left out.

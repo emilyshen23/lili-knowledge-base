@@ -2274,7 +2274,7 @@ document.addEventListener('drop', (e) => {
 addEventListener('hashchange', () => { if (location.hash === '#inspo') { if (loaded) openInspo(); return; } const was = { folder: st.folder, view: st.view }; if (closeInspo()) { readHash(); renderAll(); return; } readHash(); renderAll(); arrive(was); });
 
 /* ---------- inspo (inspo.js) ---------- */
-initInspo({ esc, I, safeSrc, isHttps, fchain, inFolders, toast, items: () => items, closed: setHash });
+initInspo({ esc, I, safeSrc, isHttps, fchain, inFolders, toast, items: () => items, closed: setHash, savePicks: (body) => (canEdit() ? api('/api/picks', { method: 'POST', body }) : Promise.reject(new Error('view only'))) });
 function startInspo() {
   if (!loaded) return;
   if (openId) closeDetail();

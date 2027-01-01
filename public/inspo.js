@@ -1,6 +1,7 @@
 // Inspo: a pictures-only way to gather visual references for an AI agent. Flip between pages,
 // heart what you like, press Send: everything you hearted gathers over the button and is pulled in.
-// "Send" copies the references to the clipboard. Nothing here changes the library.
+// "Send" copies them to the clipboard and saves them, with your note, as the latest picks, which
+// Claude can read through api/mcp.js. Nothing here changes the library itself.
 const $ = (s, r = document) => r.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -42,12 +43,13 @@ function build() {
   <div class="in-dim"></div>
   <canvas class="in-gl" aria-hidden="true"></canvas>
   <div class="in-dock"><div class="in-fan"></div><div class="in-rings" aria-hidden="true"></div>
-    <button type="button" class="in-send" data-in="send"><span class="in-a">${HEART}<b class="in-n">0</b><span>Send to agent</span></span><span class="in-b"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5 12.5l4.6 4.6L19 7.5"/></svg><span>Sent to agent</span></span></button>
+    <div class="in-bar"><div class="in-note"><textarea rows="1" maxlength="2000" placeholder="Type how you want references to be used" aria-label="How you want the references to be used"></textarea></div>
+    <button type="button" class="in-send" data-in="send"><span class="in-a">${HEART}<b class="in-n">0</b><span>Send to agent</span></span><span class="in-b"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5 12.5l4.6 4.6L19 7.5"/></svg><span>Sent to agent</span></span></button></div>
     <p class="in-next">Copied. Paste it in your agent</p></div>
   <div class="in-live" role="status"></div>`;
   document.body.appendChild(el);
   el.addEventListener('click', (e) => {
-    if (busy) return;
+    if (busy || e.target.closest('.in-note')) return;
     if (e.detail && document.activeElement && el.contains(document.activeElement)) document.activeElement.blur();
     const b = e.target.closest('[data-in]'), t = e.target.closest('[data-id]'), p = e.target.closest('[data-page]');
     if (p) return show(+p.dataset.page);
@@ -165,8 +167,8 @@ function dock() {
 }
 
 /* ---------- what the agent gets ---------- */
-function brief(list) {
-  return `Use ${list.length === 1 ? 'this visual reference' : `these ${list.length} visual references`}. Open each image and look at layout, type, colour and motion.\n\n` + list.map((p, i) => {
+function brief(list, note) {
+  return (note ? `How to use these references: ${note}\n\n` : '') + `Use ${list.length === 1 ? 'this visual reference' : `these ${list.length} visual references`}. Open each image and look at layout, type, colour and motion.\n\n` + list.map((p, i) => {
     const { it } = p, img = new URL(p.src.replace(/&amp;/g, '&'), location.href).href, own = (it.summary || (it.type !== 'person' && it.body) || '').trim();
     return [`${i + 1}. ${it.title || 'Untitled'}`, `   Image: ${img}`, p.clip ? `   Video: ${new URL(p.clip.replace(/&amp;/g, '&'), location.href).href}` : '', x.isHttps(it.url) ? `   Link: ${it.url}` : '', own && own !== it.title && own.length < 400 ? `   Why I saved it: ${own.replace(/\s+/g, ' ')}` : ''].filter(Boolean).join('\n');
   }).join('\n\n');
@@ -220,12 +222,30 @@ function ring(color, big) {
   const end = () => r.remove();
   r.animate([{ transform: 'scale(1)', opacity: big ? 0.9 : 0.75 }, { transform: big ? 'scale(1.5,2.6)' : 'scale(1.25,1.8)', opacity: 0 }], { duration: big ? 560 : 420, easing: 'cubic-bezier(.1,.7,.3,1)' }).finished.then(end, end);
 }
+// One small numbered picture of the whole set, so Claude can see everything at a glance
+async function sheetOf(list) {
+  const some = list.slice(0, 20), cols = Math.min(4, Math.ceil(Math.sqrt(some.length))), cw = some.length < 3 ? 440 : 300, ch = Math.round(cw * 0.8), gap = 10, lab = 26;
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = cols * (cw + gap) + gap; c.height = Math.ceil(some.length / cols) * (ch + lab + gap) + gap;
+  g.fillStyle = '#111'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#fff'; g.font = '600 18px sans-serif';
+  const pics = await Promise.all(some.map((p) => frameOf($(`.in-tile[data-id="${CSS.escape(p.it.id)}"]`, el)) || loadImg(p.src).catch(() => null)));
+  pics.forEach((im, i) => {
+    const x0 = gap + (i % cols) * (cw + gap), y0 = gap + Math.floor(i / cols) * (ch + lab + gap);
+    g.fillText(String(i + 1), x0 + 2, y0 + 18);
+    if (!im) return;
+    const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height, s = Math.min(cw / w, ch / h);
+    g.drawImage(im, x0, y0 + lab, w * s, h * s);
+  });
+  // Claude takes about 150,000 characters back from a connector, so this has to stay small
+  for (const q of [0.8, 0.65, 0.5, 0.35]) { const d = c.toDataURL('image/jpeg', q).split(',')[1]; if (d.length < 110000) return d; }
+  return null;
+}
 async function pull(list) {
   const W = innerWidth, H = innerHeight, cv = $('.in-gl', el), dpr = Math.min(2, devicePixelRatio || 1);
   const air = list.slice(-MAX_FLY);
   const view = { top: 60, bottom: H };
   // Where each one starts: its tile if you can see it, otherwise the hand behind the button
-  const fan = $('.in-send', el).getBoundingClientRect(), hx = fan.left + fan.width / 2, hy = fan.top - 20;
+  const fan = $('.in-send', el).getBoundingClientRect(), hx = W / 2, hy = fan.top - 20;
   const ready = (await Promise.all(air.map(async (p) => { try { return { p, img: shrink(frameOf($(`.in-tile[data-id="${CSS.escape(p.it.id)}"]`, el)) || await loadImg(p.src)) }; } catch { return null; } }))).filter(Boolean);
   const kit = el._kit || (el._kit = makeGL(cv));
   if (!kit || !ready.length) throw new Error('no picture animation');
@@ -278,9 +298,12 @@ async function pull(list) {
 }
 async function send() {
   if (busy || !loved.length) return;
-  const list = loved.map((id) => pool.find((p) => p.it.id === id)).filter(Boolean), d = $('.in-dock', el), b = $('.in-send', el);
+  const field = $('.in-note textarea', el), note = field.value.trim(), list = loved.map((id) => pool.find((p) => p.it.id === id)).filter(Boolean), d = $('.in-dock', el), b = $('.in-send', el);
   busy = true;
-  try { await navigator.clipboard.writeText(brief(list)); } catch { busy = false; x.toast('Couldn’t copy. Allow clipboard access and try again'); return; }
+  try { await navigator.clipboard.writeText(brief(list, note)); } catch { busy = false; x.toast('Couldn’t copy. Allow clipboard access and try again'); return; }
+  field.blur();
+  const sheet = await sheetOf(list).catch(() => null);
+  const saving = x.savePicks({ ids: list.map((p) => p.it.id), note, sheet }).then(() => true, () => false);
   // Fix the width so the button can close to a dot and open again as "Sent"
   const w = b.offsetWidth, wide = $('.in-b', b).offsetWidth + 2;
   b.style.width = `${w}px`;
@@ -288,10 +311,14 @@ async function send() {
   if (!isOpen) return reset();
   b.style.width = `${b.offsetHeight}px`; b.classList.add('shut');
   await wait(still() ? 0 : 130);
+  const saved = await Promise.race([saving, wait(4000).then(() => false)]);
+  if (!isOpen) return reset();
+  const next = saved ? 'Saved as your latest picks, and copied' : 'Copied. Paste it in your agent';
+  $('.in-next', el).textContent = next;
   ring('#ffffff', true);
   b.classList.add('sent'); b.style.width = `${wide}px`;
-  $('.in-live', el).textContent = 'Sent to agent. Copied, paste it in your agent';
-  loved.length = 0;
+  $('.in-live', el).textContent = `Sent to agent. ${next}`;
+  loved.length = 0; field.value = '';
   el.querySelectorAll('.in-tile').forEach((t) => t.setAttribute('aria-pressed', 'false'));
   // The wall comes straight back while the button confirms
   el.classList.remove('sending'); el.classList.add('leaving');
@@ -315,11 +342,19 @@ function reset() {
 document.addEventListener('keydown', (e) => {
   if (!isOpen || !$('#gate').hidden) return;
   const on = document.activeElement, k = e.key;
+  // Typing the note: only Enter (send), Escape (leave the box) and Tab mean anything else
+  if (on && on.matches('.in-note textarea') && k !== 'Tab') {
+    e.stopImmediatePropagation();
+    if (busy) e.preventDefault();
+    else if (k === 'Escape') on.blur();
+    else if (k === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+    return;
+  }
   if (e.metaKey || e.ctrlKey || e.altKey) { if (k.toLowerCase() === 'k') { e.preventDefault(); e.stopImmediatePropagation(); } return; }
   e.stopImmediatePropagation();
   if (busy) { e.preventDefault(); return; }
   if (k === 'Tab') {
-    const f = [...el.querySelectorAll('button')].filter((n) => n.offsetParent && getComputedStyle(n).visibility !== 'hidden'), i = f.indexOf(on);
+    const f = [...el.querySelectorAll('button, textarea')].filter((n) => n.offsetParent && getComputedStyle(n).visibility !== 'hidden'), i = f.indexOf(on);
     e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus(); return;
   }
   if (k === 'Escape') close();

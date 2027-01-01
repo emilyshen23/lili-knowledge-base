@@ -835,10 +835,19 @@ html.in-on .toast { z-index: 110; }
 .in-gl { position: absolute; inset: 0; z-index: 5; width: 100%; height: 100%; pointer-events: none; }
 .in-dock { position: absolute; left: 50%; bottom: 28px; z-index: 6; width: 0; display: flex; flex-direction: column; align-items: center; transform: translateY(16px); opacity: 0; visibility: hidden; transition: transform .2s var(--out), opacity .2s, visibility 0s .2s; }
 .in-dock.on { transform: none; opacity: 1; visibility: visible; transition: transform .2s var(--out), opacity .2s; }
-.in-fan { position: absolute; bottom: 30px; left: 0; width: 0; height: 84px; transition: opacity .15s; }
+.in-bar { position: relative; z-index: 2; display: flex; align-items: flex-end; width: max-content; border-radius: 32px; background: #1e1e1e; box-shadow: inset 0 0 0 1px #333, 0 10px 34px rgba(0, 0, 0, .55); transition: background-color .2s, box-shadow .2s; }
+.in-note { --w: 364px; width: var(--w); overflow: hidden; transition: width .26s var(--out), opacity .12s; }
+.in-note textarea { display: block; width: var(--w); height: 64px; max-height: 152px; field-sizing: content; min-height: 64px; padding: 21px 12px 21px 24px; border: 0; outline: 0; resize: none; background: none; font-size: 15px; line-height: 22px; user-select: text; -webkit-user-select: text; }
+@supports (field-sizing: content) { .in-note textarea { height: auto; } }
+.in-note textarea::placeholder { color: #8f8f8f; }
+.in-bar:focus-within:has(textarea:focus) { box-shadow: inset 0 0 0 1px #6a6a6a, 0 10px 34px rgba(0, 0, 0, .55); }
+/* Sending: the note folds away and the button moves to the middle, where the pictures go in */
+.in.sending .in-bar, .in.leaving .in-bar { background: none; box-shadow: none; }
+.in.sending .in-note, .in.leaving .in-note { width: 0; opacity: 0; }
+.in-fan { position: absolute; bottom: calc(100% - 24px); left: 0; width: 0; height: 84px; transition: opacity .15s; }
 .in-fan img { position: absolute; left: -46px; bottom: 0; width: 92px; height: 68px; object-fit: cover; object-position: top; border-radius: 8px; box-shadow: 0 0 0 2px var(--bg), 0 8px 22px rgba(0, 0, 0, .5); transform: translate(var(--x), var(--y)) rotate(var(--r)); transition: transform .4s var(--out); cursor: pointer; }
 .in-dock:hover .in-fan img { transform: translate(calc(var(--x) * 1.5), calc(var(--y) - 14px)) rotate(var(--r)); }
-.in-send { position: relative; z-index: 2; display: grid; place-items: center; justify-content: center; width: max-content; height: 54px; flex: none; border-radius: 99px; background: var(--ink); color: var(--bg); font-size: 17px; font-weight: 500; white-space: nowrap; overflow: hidden; box-shadow: 0 10px 34px rgba(0, 0, 0, .55); transition: width .26s var(--out), background .2s; }
+.in-send { position: relative; z-index: 2; margin: 5px; display: grid; place-items: center; justify-content: center; width: max-content; height: 54px; flex: none; border-radius: 99px; background: var(--ink); color: var(--bg); font-size: 17px; font-weight: 500; white-space: nowrap; overflow: hidden; transition: width .26s var(--out), background .2s; }
 .in-send:hover { background: #fff; }
 .in-send:active .in-a { transform: scale(.97); }
 .in-a, .in-b { grid-area: 1 / 1; width: max-content; display: flex; align-items: center; gap: 9px; padding: 0 24px 0 20px; transition: opacity .14s, transform .14s; }
@@ -850,14 +859,14 @@ html.in-on .toast { z-index: 110; }
 .in-send.shut .in-a { opacity: 0; transform: scale(.6); }
 .in-send.sent .in-b { opacity: 1; transition: opacity .2s .1s; }
 .in-send.sent path { stroke-dashoffset: 0; transition: stroke-dashoffset .32s .2s ease-out; }
-.in-rings { position: absolute; bottom: 0; left: 0; z-index: 1; }
+.in-rings { position: absolute; bottom: 5px; left: 0; z-index: 1; }
 .in-rings i { position: absolute; left: -104px; bottom: 0; width: 208px; height: 54px; border: 2px solid; border-radius: 99px; pointer-events: none; }
-.in-next { position: absolute; bottom: 64px; margin: 0; padding: 4px 12px; border-radius: 99px; background: rgba(10, 10, 10, .86); color: #c4c4c4; font-size: 13.5px; white-space: nowrap; opacity: 0; transition: opacity .3s; }
-.in-send.sent + .in-next { opacity: 1; transition-delay: .12s; }
+.in-next { position: absolute; bottom: calc(100% + 10px); margin: 0; padding: 4px 12px; border-radius: 99px; background: rgba(10, 10, 10, .86); color: #c4c4c4; font-size: 13.5px; white-space: nowrap; opacity: 0; transition: opacity .3s; }
+.in-bar:has(.sent) + .in-next { opacity: 1; transition-delay: .12s; }
 .in-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .in.sending .in-dim { opacity: .45; }
 .in.sending .in-fan, .in.leaving .in-fan { opacity: 0; }
-@media (max-width: 640px) { .in-wall { gap: 8px; } .in-scroll { padding: 4px 10px 190px; } .in-tile { margin-bottom: 8px; } .in-top { height: 108px; align-items: flex-end; justify-content: flex-start; padding: 0 10px 8px; } .in-scroll { inset: 108px 0 0; } .in-tabs { max-width: none; } }
+@media (max-width: 640px) { .in-wall { gap: 8px; } .in-scroll { padding: 4px 10px 190px; } .in-tile { margin-bottom: 8px; } .in-bar { flex-direction: column; align-items: center; } .in-note { --w: calc(100vw - 24px); } .in-note textarea { font-size: 16px; min-height: 48px; padding: 16px 18px 6px; } .in-top { height: 108px; align-items: flex-end; justify-content: flex-start; padding: 0 10px 8px; } .in-scroll { inset: 108px 0 0; } .in-tabs { max-width: none; } }
 @media (prefers-reduced-motion: reduce) { .in, .in.closing { animation: none; } .in * { transition-duration: .01s !important; transition-delay: 0s !important; } }
 
 /* Library / Inspo toggle: sits in the same spot on both views, so switching feels in place */
