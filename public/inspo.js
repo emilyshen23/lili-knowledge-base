@@ -1,11 +1,13 @@
 // Inspo: a pictures-only way to gather visual references for an AI agent. Flip between pages,
-// heart what you like, press Send: everything you hearted circles the button and is pulled in.
+// heart what you like, press Send: everything you hearted gathers over the button and is pulled in.
 // "Send" copies the references to the clipboard. Nothing here changes the library.
 const $ = (s, r = document) => r.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3C7 16.4 3.5 13.2 3.5 9.2A4.6 4.6 0 0 1 12 6.8a4.6 4.6 0 0 1 8.5 2.4c0 4-3.5 7.2-8.5 11.1z"/></svg>';
+// Placed about one scroll down the wall, so they're easy to find when showing this to someone
+const PLANTED = ['seed-v5-globe', 'seed-v5-circular', 'seed-v5-streak'];
 const MAX_FLY = 24; // pictures in the air at once; any beyond this are still sent
 
 let x = null, el = null, isOpen = false, busy = false, pages = [], page = 0, pool = [];
@@ -52,13 +54,24 @@ function build() {
     if (t) love(t.dataset.id);
   });
 }
+const columns = () => clamp(Math.round((innerWidth - 40) / 360), 2, 5);
+// Pictures read across in rows, so a row number says how far down the page something sits
+function plant(all, cols) {
+  const put = PLANTED.map((id) => all.find((p) => p.it.id === id)).filter(Boolean), list = all.filter((p) => !put.includes(p));
+  const row = Math.ceil((innerHeight - 64) / (((innerWidth - 40) / cols) * 0.63 + 12));
+  const spots = [row * cols + 1, row * cols + Math.min(cols, 4) - 1, (row + 1) * cols + (cols > 2 ? 2 : 0)].sort((a, b) => a - b);
+  put.forEach((p, i) => list.splice(Math.min(spots[i], list.length), 0, p));
+  return list;
+}
 function show(i) {
   if (!pages.length) return;
   const back = i < page;
   page = (i + pages.length) % pages.length;
   $('.in-tabs', el).innerHTML = pages.map((p, n) => `<button type="button" data-page="${n}" ${n === page ? 'aria-current="page"' : ''}>${x.esc(p.name)}</button>`).join('');
   const wall = $('.in-wall', el);
-  wall.innerHTML = pages[page].list.map((p, n) => `<button type="button" class="in-tile" data-id="${x.esc(p.it.id)}" aria-pressed="${loved.includes(p.it.id)}" aria-label="${x.esc(p.it.title || 'Untitled')}" style="--i:${Math.min(n, 14)}"><img src="${p.src}" alt="" crossorigin="anonymous" decoding="async" draggable="false"><i class="in-heart">${HEART}</i></button>`).join('');
+  const cols = el._cols = columns(), list = plant(pages[page].list, cols), stacks = Array.from({ length: cols }, () => '');
+  list.forEach((p, n) => { stacks[n % cols] += `<button type="button" class="in-tile" data-id="${x.esc(p.it.id)}" aria-pressed="${loved.includes(p.it.id)}" aria-label="${x.esc(p.it.title || 'Untitled')}" style="--i:${Math.min(n, 14)}"><img src="${p.src}" alt="" crossorigin="anonymous" decoding="async" draggable="false"><i class="in-heart">${HEART}</i></button>`; });
+  wall.innerHTML = stacks.map((h) => `<div class="in-col">${h}</div>`).join('');
   wall.style.setProperty('--from', back ? '-26px' : '26px');
   $('.in-scroll', el).scrollTop = 0;
 }
@@ -157,7 +170,7 @@ function ring(color, big) {
   r.style.borderColor = color;
   $('.in-rings', el).appendChild(r);
   const end = () => r.remove();
-  r.animate([{ transform: 'scale(1)', opacity: big ? 0.9 : 0.75 }, { transform: big ? 'scale(3.4,7)' : 'scale(1.7,2.9)', opacity: 0 }], { duration: big ? 900 : 620, easing: 'cubic-bezier(.1,.7,.3,1)' }).finished.then(end, end);
+  r.animate([{ transform: 'scale(1)', opacity: big ? 0.9 : 0.75 }, { transform: big ? 'scale(1.5,2.6)' : 'scale(1.25,1.8)', opacity: 0 }], { duration: big ? 560 : 420, easing: 'cubic-bezier(.1,.7,.3,1)' }).finished.then(end, end);
 }
 async function pull(list) {
   const W = innerWidth, H = innerHeight, cv = $('.in-gl', el), dpr = Math.min(2, devicePixelRatio || 1);
@@ -168,37 +181,35 @@ async function pull(list) {
   const ready = (await Promise.all(air.map(async (p) => { try { return { p, img: shrink(await loadImg(p.src)) }; } catch { return null; } }))).filter(Boolean);
   const kit = el._kit || (el._kit = makeGL(cv));
   if (!kit || !ready.length) throw new Error('no picture animation');
-  const { gl, u, count } = kit, n = ready.length, cx = W / 2, cy = H / 2;
+  const { gl, u, count } = kit, n = ready.length, cx = hx, cy = fan.top + fan.height / 2;
   cv.width = W * dpr; cv.height = H * dpr; gl.viewport(0, 0, cv.width, cv.height);
-  const box = clamp(300 - n * 11, 116, Math.min(250, W * 0.3)), rx = Math.min(W * 0.34, 560), ry = H * 0.31;
+  const box = clamp(132 - n * 4, 64, 116), rx = Math.min(W * 0.36, 150 + n * 9), ry = 128;
   const set = ready.map(({ p, img }, i) => {
     const tile = $(`.in-tile[data-id="${CSS.escape(p.it.id)}"]`, el), r = tile && $('img', tile).getBoundingClientRect(), seen = r && r.width && r.bottom > view.top && r.top < view.bottom;
     const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img.c);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     const ar = img.c.width / img.c.height, k = box / Math.sqrt(ar * 1.0) , size = ar > 1 ? [box, box / ar] : [k * ar * 0.9, k * 0.9];
-    return { t, color: img.color, size, seen, tile, from: seen ? [r.left + r.width / 2, r.top + r.height / 2] : [hx, hy], fromS: seen ? [r.width, r.height] : [size[0] * 0.3, size[1] * 0.3], ang: (i / n) * Math.PI * 2 - Math.PI / 2, tilt: ((i * 37) % 11 - 5) * 0.035, hit: false };
+    return { t, color: img.color, size, seen, tile, from: seen ? [r.left + r.width / 2, r.top + r.height / 2] : [hx, hy], fromS: seen ? [r.width, r.height] : [size[0] * 0.3, size[1] * 0.3], ang: Math.PI * (n > 1 ? 1.08 + (i / (n - 1)) * 0.84 : 1.5), tilt: ((i * 37) % 11 - 5) * 0.035, hit: false };
   });
   set.forEach((s) => { if (s.seen) s.tile.classList.add('away'); });
   el.classList.add('sending');
-  const button = $('.in-send', el), dockEl = $('.in-dock', el);
-  dockEl.style.setProperty('--lift', `${cy - (fan.top + fan.height / 2)}px`);
-  const GATHER = 760, HOLD = 260, EACH = 640, GAP = n > 1 ? Math.min(120, 1000 / (n - 1)) : 0, t0 = performance.now();
+  const button = $('.in-send', el);
+  // About a second in all: this happens every time, so it has to stay out of the way
+  const GATHER = 320, HOLD = 20, EACH = 400, GAP = n > 1 ? Math.min(50, 280 / (n - 1)) : 0, t0 = performance.now();
   let kick = 0, kickV = 0, last = t0, left = list.length;
   await new Promise((done) => {
     const frame = (now) => {
       const t = now - t0, dt = Math.min(0.032, (now - last) / 1000); last = now;
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-      // The circle turns slowly at first, then winds up as the button starts pulling
-      const spin = t * 0.00022 + Math.pow(Math.max(0, t - GATHER * 0.6) / 1000, 2) * 0.5;
       let open = 0;
       gl.uniform2f(u.res, W, H); gl.uniform2f(u.hole, cx, cy);
       set.forEach((s, i) => {
-        const g = clamp((t - i * 16) / GATHER, 0, 1), a = 1 - Math.pow(1 - g, 4), b = clamp((t - GATHER - HOLD - i * GAP) / EACH, 0, 1);
-        if (b >= 0.86 && !s.hit) { s.hit = true; kickV += 3.6; ring(s.color); left = Math.max(0, left - 1); $('.in-n', el).textContent = i === n - 1 ? 0 : left; }
+        const g = clamp((t - i * 6) / GATHER, 0, 1), a = 1 - Math.pow(1 - g, 4), b = clamp((t - GATHER - HOLD - i * GAP) / EACH, 0, 1);
+        if (b >= 0.86 && !s.hit) { s.hit = true; kickV += 2; ring(s.color); left = Math.max(0, left - 1); $('.in-n', el).textContent = i === n - 1 ? 0 : left; }
         if (b >= 1) return;
         open++;
-        const th = s.ang + spin;
+        const th = s.ang;
         gl.bindTexture(gl.TEXTURE_2D, s.t);
         gl.uniform2f(u.from, ...s.from); gl.uniform2f(u.fromS, ...s.fromS);
         gl.uniform2f(u.to, cx + Math.cos(th) * rx, cy + Math.sin(th) * ry); gl.uniform2f(u.toS, ...s.size);
@@ -208,7 +219,7 @@ async function pull(list) {
       });
       // The button swells a little with each one it takes
       kickV += (-kick * 420 - kickV * 20) * dt; kick += kickV * dt;
-      button.style.scale = (1 + clamp(kick, -0.1, 0.28)).toFixed(4);
+      button.style.scale = (1 + clamp(kick, -0.06, 0.12)).toFixed(4);
       if (open && isOpen) requestAnimationFrame(frame); else done();
     };
     requestAnimationFrame(frame);
@@ -228,15 +239,18 @@ async function send() {
   if (!still()) { try { await pull(list); } catch { el.classList.add('sending'); } } else el.classList.add('sending');
   if (!isOpen) return reset();
   b.style.width = `${b.offsetHeight}px`; b.classList.add('shut');
-  await wait(still() ? 0 : 230);
+  await wait(still() ? 0 : 130);
   ring('#ffffff', true);
   b.classList.add('sent'); b.style.width = `${wide}px`;
   $('.in-live', el).textContent = 'Sent to agent. Copied, paste it in your agent';
   loved.length = 0;
   el.querySelectorAll('.in-tile').forEach((t) => t.setAttribute('aria-pressed', 'false'));
-  await wait(2300);
+  // The wall comes straight back while the button confirms
   el.classList.remove('sending'); el.classList.add('leaving');
-  await wait(still() ? 0 : 420);
+  el.querySelectorAll('.away').forEach((t) => t.classList.remove('away'));
+  await wait(1500);
+  d.classList.remove('on');
+  await wait(still() ? 0 : 320);
   reset();
 }
 function reset() {
@@ -268,6 +282,7 @@ document.addEventListener('keydown', (e) => {
   else return;
   e.preventDefault();
 }, true);
+addEventListener('resize', () => { if (isOpen && !busy && columns() !== el._cols) show(page); });
 export function initInspo(helpers) { x = helpers; }
 export function openInspo() {
   if (isOpen || !x) return;
