@@ -1714,66 +1714,24 @@ function commitBodyEdit() {
   if (editingBody && openId && a && a.dataset.dirty) { const it = byId(openId), v = rteMd(a); if (it && v !== (it.body || '')) save(openId, { body: v }); }
   editingBody = false;
 }
-// The card you click grows into the panel, and the panel shrinks back into that card when you close
-// it, so you never lose track of where you were. `box` is a plain backing that changes size; the
-// panel sits on top at its real size, uncovered as the box grows. Nothing in it is ever stretched.
-let morphing = null;
-const cardFor = (id) => { const c = $('#grid').querySelector(`[data-id="${CSS.escape(id)}"]`), r = c && c.getBoundingClientRect(); return r && r.width && r.bottom > 0 && r.top < innerHeight ? c : null; };
-function morphPanel(id, opening, done = () => {}) {
-  const dr = $('#drawer'), was = morphing && morphing.box ? morphing.box.getBoundingClientRect() : null;
-  if (morphing) morphing.stop();
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { dr.classList.remove('morphing'); return done(); }
-  const card = cardFor(id), time = opening ? 280 : 220, easing = 'cubic-bezier(.2, .8, .2, 1)', anims = [];
-  let box = null;
-  dr.classList.add('morphing');
-  const d = dr.getBoundingClientRect();
-  if (card) {
-    const c = card.getBoundingClientRect(), from = was || (opening ? c : d), to = opening ? d : c, ghost = card.cloneNode(true);
-    const shape = (r, round) => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: round });
-    const cut = (r, round) => ({ clipPath: `inset(${r.top - d.top}px ${d.right - r.right}px ${d.bottom - r.bottom}px ${r.left - d.left}px round ${round})` });
-    const round = opening ? ['14px', '0px'] : [was ? '14px' : '0px', '14px'];
-    box = document.createElement('div');
-    box.className = 'panel-box';
-    box.setAttribute('aria-hidden', 'true');
-    ghost.removeAttribute('tabindex');
-    ghost.style.cssText = `width:${c.width}px;height:${c.height}px;visibility:visible`;
-    box.append(ghost);
-    document.body.append(box);
-    card.style.visibility = 'hidden';
-    anims.push(box.animate([shape(from, round[0]), shape(to, round[1])], { duration: time, easing, fill: 'both' }));
-    anims.push(dr.animate([cut(from, round[0]), cut(to, round[1])], { duration: time, easing, fill: 'both' }));
-    anims.push(ghost.animate(opening ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], { duration: 110, delay: opening ? 0 : time - 130, fill: 'both' }));
-    anims.push(dr.animate(opening ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], { duration: opening ? 120 : 110, delay: opening ? 30 : 0, fill: 'both' }));
-  } else anims.push(dr.animate(opening ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease-out', fill: 'both' }));
-  const me = morphing = { box, stop() {
-    if (morphing !== me) return;
-    morphing = null;
-    done();
-    anims.forEach((a) => a.cancel());
-    if (box) box.remove();
-    if (card) card.style.visibility = '';
-    dr.classList.remove('morphing');
-  } };
-  Promise.all(anims.map((a) => a.finished)).then(() => me.stop(), () => {});
-}
 // Moving between items crossfades the panel. Stepping up or down the list also nudges it that way.
 function openDetail(id, step = 0) {
   commitBodyEdit(); exitDoc();
   const dr = $('#drawer'), swapping = dr.classList.contains('open') && openId && openId !== id;
-  const opening = !dr.classList.contains('open');
-  if (opening) dr.classList.add('morphing');
-  openId = id; renderDetail(); dr.classList.add('open'); dr.classList.toggle('full', dFull); dr.scrollTop = 0;
-  if (opening) morphPanel(id, true);
+  openId = id; renderDetail(); dr.classList.toggle('full', dFull);
+  // Settle the size first, so the only thing that moves is the soft fade (see "Opening and closing" in app.css)
+  void dr.offsetWidth;
+  dr.classList.add('open'); dr.scrollTop = 0;
   if (swapping) { dr.style.setProperty('--nudge', `${step * 10}px`); dr.classList.remove('swap'); void dr.offsetWidth; dr.classList.add('swap'); }
 }
 function closeDetail() {
   commitBodyEdit();
-  const id = openId, dr = $('#drawer');
+  const dr = $('#drawer');
   openId = null;
   if (!dr.classList.contains('open')) return exitDoc();
   dr.classList.remove('open');
-  // A full page keeps its layout until it has shrunk away
-  if (id) morphPanel(id, false, exitDoc); else exitDoc();
+  // A full page keeps its layout until it has faded away
+  setTimeout(() => { if (!dr.classList.contains('open')) exitDoc(); }, 170);
 }
 // Up/down (or J/K) through what's on screen, keeping the card in view
 function stepDetail(d) {
@@ -1801,7 +1759,7 @@ function arrive(was) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const into = now.folder && now.folder !== was.folder && (chain(now.folder).includes(was.folder) || (!was.folder && was.view === 'home'));
   const out = was.folder && now.folder !== was.folder && (chain(was.folder).includes(now.folder) || (!now.folder && now.view === 'home'));
-  const from = into ? 'scale(.97)' : out ? 'scale(1.02)' : 'none', grid = $('#grid');
+  const from = into ? 'scale(.99)' : out ? 'scale(1.008)' : 'none', grid = $('#grid');
   grid.style.transformOrigin = '50% 35vh';
   grid.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: 'none' }], { duration: from === 'none' ? 140 : 200, easing: 'cubic-bezier(.2, .8, .2, 1)' });
 }

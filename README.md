@@ -82,7 +82,7 @@ Motion here explains where you went, and the more often you see it the less of i
 
 - Unrelated places (sidebar tabs, Library / Inspo, pages in Inspo): a gentle fade.
 - Into a folder or back out: a slight scale with the fade, growing in and settling out.
-- Opening an item: the card itself grows into the panel, and shrinks back into place when closed.
+- Opening or closing anything over the page (items, dialogs, menus): one soft fade with a barely there scale. No slides, no morphing.
 - Things in order (stepping through items in the side panel): a 10px nudge with a crossfade.
 - One focus at a time: when a panel moves, what's inside it stays still.
 - Sending references from Inspo is the one bigger moment, and it stays near the button.
