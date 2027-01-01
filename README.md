@@ -75,3 +75,13 @@ Data is two Postgres tables (`items`, `folders`), each row an id plus a JSON doc
 - Free screenshots are ~50 a day. If you hit the limit, the rest load on a later visit.
 - X/Twitter, TikTok and Instagram links don't get screenshots (they show a login wall); add your own screenshot to those.
 - Ask, Health and All pages are placeholders for later.
+
+## Motion
+
+Motion here explains where you went, and the more often you see it the less of it there is.
+
+- Unrelated places (sidebar tabs, Library / Inspo, pages in Inspo): a gentle fade.
+- Into a folder or back out: a slight scale with the fade, growing in and settling out.
+- Things in order (stepping through items in the side panel): a 10px nudge with a crossfade.
+- One focus at a time: when a panel moves, what's inside it stays still.
+- Sending references from Inspo is the one bigger moment, and it stays near the button.

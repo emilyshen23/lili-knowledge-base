@@ -66,15 +66,15 @@ function plant(all, cols) {
 }
 function show(i) {
   if (!pages.length) return;
-  const back = i < page;
   page = (i + pages.length) % pages.length;
   $('.in-tabs', el).innerHTML = pages.map((p, n) => `<button type="button" data-page="${n}" ${n === page ? 'aria-current="page"' : ''}>${x.esc(p.name)}</button>`).join('');
   const wall = $('.in-wall', el);
   const cols = el._cols = columns(), list = plant(pages[page].list, cols), stacks = Array.from({ length: cols }, () => '');
-  list.forEach((p, n) => { stacks[n % cols] += `<button type="button" class="in-tile" data-id="${x.esc(p.it.id)}" aria-pressed="${loved.includes(p.it.id)}" aria-label="${x.esc(p.it.title || 'Untitled')}" style="--i:${Math.min(n, 14)}"><img src="${p.src}" alt="" crossorigin="anonymous" decoding="async" draggable="false">${p.clip && !still() ? `<video data-src="${p.clip}" crossorigin="anonymous" muted loop playsinline preload="none" aria-hidden="true"></video>` : ''}<i class="in-heart">${HEART}</i></button>`; });
+  list.forEach((p, n) => { stacks[n % cols] += `<button type="button" class="in-tile" data-id="${x.esc(p.it.id)}" aria-pressed="${loved.includes(p.it.id)}" aria-label="${x.esc(p.it.title || 'Untitled')}"><img src="${p.src}" alt="" crossorigin="anonymous" decoding="async" draggable="false">${p.clip && !still() ? `<video data-src="${p.clip}" crossorigin="anonymous" muted loop playsinline preload="none" aria-hidden="true"></video>` : ''}<i class="in-heart">${HEART}</i></button>`; });
   quiet();
   wall.innerHTML = stacks.map((h) => `<div class="in-col">${h}</div>`).join('');
-  wall.style.setProperty('--from', back ? '-26px' : '26px');
+  // Pages are separate collections with no order to them, so they simply fade
+  if (!still()) wall.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
   $('.in-scroll', el).scrollTop = 0;
   watchClips(wall);
   settle(wall);
@@ -126,26 +126,28 @@ function love(id) {
   if (i >= 0) loved.splice(i, 1); else loved.push(id);
   if (tile) {
     tile.setAttribute('aria-pressed', String(i < 0));
-    if (i < 0 && !still()) $('.in-heart', tile).animate([{ transform: 'scale(.3)' }, { transform: 'scale(1.35)', offset: 0.4 }, { transform: 'scale(.92)', offset: 0.7 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' });
+    if (i < 0 && !still()) $('.in-heart', tile).animate([{ transform: 'scale(.8)' }, { transform: 'scale(1.1)', offset: 0.5 }, { transform: 'none' }], { duration: 200, easing: 'ease-out' });
   }
   dock();
   if (i >= 0 || !tile || still()) return;
-  // A copy drops into the hand of cards behind the button
+  // The first one travels to the button, to show where picks go. After that the card just appears:
+  // you heart a lot in a row, and the same flight every time gets in the way.
   const card = $(`.in-fan [data-id="${CSS.escape(id)}"]`, el);
   if (!card) return;
+  if (loved.length > 1) { card.animate([{ opacity: 0, translate: '0 8px' }, { opacity: 1, translate: '0 0' }], { duration: 180, easing: 'ease-out' }); return; }
   const a = $('img', tile).getBoundingClientRect(), b = card.getBoundingClientRect(), fly = frameOf(tile) || document.createElement('img');
   if (fly.tagName === 'IMG') { fly.crossOrigin = 'anonymous'; fly.src = p.src; }
   fly.className = 'in-fly';
   fly.style.cssText = `left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px`;
   el.appendChild(fly);
   const dx = b.left + b.width / 2 - a.left - a.width / 2, dy = b.top + b.height / 2 - a.top - a.height / 2, s = b.width / a.width;
-  card.animate([{ opacity: 0 }, { opacity: 0, offset: 0.85 }, { opacity: 1 }], { duration: 480 });
+  card.animate([{ opacity: 0 }, { opacity: 0, offset: 0.85 }, { opacity: 1 }], { duration: 340 });
   const end = () => fly.remove();
   fly.animate([
     { transform: 'none', opacity: 1, easing: 'cubic-bezier(.3,0,.5,1)' },
     { transform: `translate(${dx * 0.3}px,${Math.min(dy * 0.15, 0) - 24}px) scale(${1 + (s - 1) * 0.4})`, opacity: 1, offset: 0.4, easing: 'cubic-bezier(.5,0,.7,1)' },
     { transform: `translate(${dx}px,${dy}px) scale(${s})`, opacity: 1 },
-  ], { duration: 480 }).finished.then(end, end);
+  ], { duration: 340 }).finished.then(end, end);
 }
 function dock() {
   const d = $('.in-dock', el), hand = loved.slice(-5), mid = (hand.length - 1) / 2;
@@ -296,7 +298,7 @@ async function send() {
   el.querySelectorAll('.away').forEach((t) => t.classList.remove('away'));
   await wait(1500);
   d.classList.remove('on');
-  await wait(still() ? 0 : 320);
+  await wait(still() ? 0 : 200);
   reset();
 }
 function reset() {
@@ -340,7 +342,7 @@ export function openInspo() {
   if (document.activeElement) document.activeElement.blur();
   page = 0; show(0); dock();
 }
-export function closeInspo() { if (isOpen) close(true); }
+export function closeInspo() { if (!isOpen) return false; close(true); return true; }
 function close(fromHash) {
   isOpen = false; quiet();
   document.documentElement.classList.remove('in-on');

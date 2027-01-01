@@ -1714,19 +1714,19 @@ function commitBodyEdit() {
   if (editingBody && openId && a && a.dataset.dirty) { const it = byId(openId), v = rteMd(a); if (it && v !== (it.body || '')) save(openId, { body: v }); }
   editingBody = false;
 }
-// Moving between items crossfades the panel instead of snapping
-function openDetail(id) {
+// Moving between items crossfades the panel. Stepping up or down the list also nudges it that way.
+function openDetail(id, step = 0) {
   commitBodyEdit(); exitDoc();
   const dr = $('#drawer'), swapping = dr.classList.contains('open') && openId && openId !== id;
   openId = id; renderDetail(); dr.classList.add('open'); dr.classList.toggle('full', dFull); dr.scrollTop = 0;
-  if (swapping) { dr.classList.remove('swap'); void dr.offsetWidth; dr.classList.add('swap'); }
+  if (swapping) { dr.style.setProperty('--nudge', `${step * 10}px`); dr.classList.remove('swap'); void dr.offsetWidth; dr.classList.add('swap'); }
 }
 function closeDetail() { commitBodyEdit(); exitDoc(); openId = null; $('#drawer').classList.remove('open'); }
 // Up/down (or J/K) through what's on screen, keeping the card in view
 function stepDetail(d) {
   const list = visible(), i = list.findIndex((x) => x.id === openId), next = list[i + d];
   if (!next) return;
-  openDetail(next.id);
+  openDetail(next.id, d);
   const c = grid.querySelector(`[data-id="${CSS.escape(next.id)}"]`);
   if (c) c.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
@@ -1741,7 +1741,18 @@ addEventListener('beforeunload', (e) => { const a = $('#dBodyIn'); if (editingBo
 /* ---------- events ---------- */
 const sideEl = $('#side');
 function closeMenu() { sideEl.classList.remove('open'); $('#veil').classList.remove('on'); }
-function go(patch) { Object.assign(st, { folder: null, pat: null, star: false, todo: false }, patch); sel.clear(); setHash(); closeMenu(); renderAll(); scrollTo(0, 0); }
+// Motion between places. Unrelated places just fade. Going into a folder grows slightly and coming
+// back out settles slightly, so you can tell which way you went. Short, because it happens a lot.
+function arrive(was) {
+  const now = { folder: st.folder, view: st.view }, chain = (id) => (id && fById(id) ? fchain(id).map((f) => f.id) : []);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const into = now.folder && now.folder !== was.folder && (chain(now.folder).includes(was.folder) || (!was.folder && was.view === 'home'));
+  const out = was.folder && now.folder !== was.folder && (chain(was.folder).includes(now.folder) || (!now.folder && now.view === 'home'));
+  const from = into ? 'scale(.97)' : out ? 'scale(1.02)' : 'none', grid = $('#grid');
+  grid.style.transformOrigin = '50% 35vh';
+  grid.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: 'none' }], { duration: from === 'none' ? 140 : 200, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+}
+function go(patch) { const was = { folder: st.folder, view: st.view }; Object.assign(st, { folder: null, pat: null, star: false, todo: false }, patch); sel.clear(); setHash(); closeMenu(); renderAll(); scrollTo(0, 0); arrive(was); }
 sideEl.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -2260,7 +2271,7 @@ document.addEventListener('drop', (e) => {
   const links = linksIn(uris.join(' ') || e.dataTransfer.getData('text/plain'));
   if (links.length) quickSave(links);
 });
-addEventListener('hashchange', () => { if (location.hash === '#inspo') { if (loaded) openInspo(); return; } closeInspo(); readHash(); renderAll(); });
+addEventListener('hashchange', () => { if (location.hash === '#inspo') { if (loaded) openInspo(); return; } const was = { folder: st.folder, view: st.view }; if (closeInspo()) { readHash(); renderAll(); return; } readHash(); renderAll(); arrive(was); });
 
 /* ---------- inspo (inspo.js) ---------- */
 initInspo({ esc, I, safeSrc, isHttps, fchain, inFolders, toast, items: () => items, closed: setHash });
