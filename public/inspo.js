@@ -1,0 +1,289 @@
+// Inspo: a pictures-only way to gather visual references for an AI agent. Flip between pages,
+// heart what you like, press Send: everything you hearted circles the button and is pulled in.
+// "Send" copies the references to the clipboard. Nothing here changes the library.
+const $ = (s, r = document) => r.querySelector(s);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3C7 16.4 3.5 13.2 3.5 9.2A4.6 4.6 0 0 1 12 6.8a4.6 4.6 0 0 1 8.5 2.4c0 4-3.5 7.2-8.5 11.1z"/></svg>';
+const MAX_FLY = 24; // pictures in the air at once; any beyond this are still sent
+
+let x = null, el = null, isOpen = false, busy = false, pages = [], page = 0, pool = [];
+const loved = [];
+
+/* ---------- what shows, and on which page ---------- */
+const thumb = (it) => { const m = (it.media || [])[0]; return m ? x.safeSrc(m.kind === 'video' ? m.poster : m.url) : ''; };
+function facts(it) {
+  const chains = x.inFolders(it).map((id) => x.fchain(id)), names = chains.flat().map((f) => f.name).join(' / ');
+  const portfolio = /portfolio/i.test(names) || (it.tags || []).includes('portfolio');
+  // Notes about people stay out: this view is made to be shown to others
+  const personal = !portfolio && (chains.some((c) => c[0] && c[0].tab === 'person') || (it.type === 'person' && !it.folder));
+  return { portfolio, personal, motion: /motion|microinteraction/i.test(names) || (it.disciplines || []).includes('motion'), names };
+}
+function gather() {
+  pool = x.items().filter((it) => thumb(it) && it.type !== 'workflow').map((it) => ({ it, src: thumb(it), ...facts(it) })).filter((p) => !p.personal).sort((a, b) => (b.it.createdAt || 0) - (a.it.createdAt || 0));
+  const tool = (p) => !p.portfolio && /design resources|\btools?\b/i.test(p.names) && p.it.type !== 'reference';
+  pages = [['All', () => true], ['Saved', (p) => !p.portfolio && !tool(p)], ['Portfolios', (p) => p.portfolio], ['Motion', (p) => p.motion], ['Tools', tool]]
+    .map(([name, test]) => ({ name, list: pool.filter(test) })).filter((p) => p.list.length);
+}
+
+/* ---------- markup ---------- */
+function build() {
+  el = document.createElement('section');
+  el.className = 'in';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-label', 'Inspo');
+  el.innerHTML = `<header class="in-top"><button type="button" class="in-x" data-in="close" aria-label="Close" title="Close (Esc)">${x.I('x')}</button><nav class="in-tabs" aria-label="Pages"></nav></header>
+  <div class="in-scroll"><div class="in-wall"></div></div>
+  <div class="in-dim"></div>
+  <canvas class="in-gl" aria-hidden="true"></canvas>
+  <div class="in-dock"><div class="in-fan"></div><div class="in-rings" aria-hidden="true"></div>
+    <button type="button" class="in-send" data-in="send"><span class="in-a">${HEART}<b class="in-n">0</b><span>Send to agent</span></span><span class="in-b"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5 12.5l4.6 4.6L19 7.5"/></svg><span>Sent to agent</span></span></button>
+    <p class="in-next">Copied. Paste it in your agent</p></div>
+  <div class="in-live" role="status"></div>`;
+  document.body.appendChild(el);
+  el.addEventListener('click', (e) => {
+    if (busy) return;
+    if (e.detail && document.activeElement && el.contains(document.activeElement)) document.activeElement.blur();
+    const b = e.target.closest('[data-in]'), t = e.target.closest('[data-id]'), p = e.target.closest('[data-page]');
+    if (p) return show(+p.dataset.page);
+    if (b) return b.dataset.in === 'close' ? close() : send();
+    if (t) love(t.dataset.id);
+  });
+}
+function show(i) {
+  if (!pages.length) return;
+  const back = i < page;
+  page = (i + pages.length) % pages.length;
+  $('.in-tabs', el).innerHTML = pages.map((p, n) => `<button type="button" data-page="${n}" ${n === page ? 'aria-current="page"' : ''}>${x.esc(p.name)}</button>`).join('');
+  const wall = $('.in-wall', el);
+  wall.innerHTML = pages[page].list.map((p, n) => `<button type="button" class="in-tile" data-id="${x.esc(p.it.id)}" aria-pressed="${loved.includes(p.it.id)}" aria-label="${x.esc(p.it.title || 'Untitled')}" style="--i:${Math.min(n, 14)}"><img src="${p.src}" alt="" crossorigin="anonymous" decoding="async" draggable="false"><i class="in-heart">${HEART}</i></button>`).join('');
+  wall.style.setProperty('--from', back ? '-26px' : '26px');
+  $('.in-scroll', el).scrollTop = 0;
+}
+
+/* ---------- heart ---------- */
+function love(id) {
+  const i = loved.indexOf(id), tile = $(`.in-tile[data-id="${CSS.escape(id)}"]`, el), p = pool.find((v) => v.it.id === id);
+  if (i >= 0) loved.splice(i, 1); else loved.push(id);
+  if (tile) {
+    tile.setAttribute('aria-pressed', String(i < 0));
+    if (i < 0 && !still()) $('.in-heart', tile).animate([{ transform: 'scale(.3)' }, { transform: 'scale(1.35)', offset: 0.4 }, { transform: 'scale(.92)', offset: 0.7 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' });
+  }
+  dock();
+  if (i >= 0 || !tile || still()) return;
+  // A copy drops into the hand of cards behind the button
+  const card = $(`.in-fan [data-id="${CSS.escape(id)}"]`, el);
+  if (!card) return;
+  const a = $('img', tile).getBoundingClientRect(), b = card.getBoundingClientRect(), fly = document.createElement('img');
+  fly.src = p.src; fly.crossOrigin = 'anonymous'; fly.className = 'in-fly';
+  fly.style.cssText = `left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px`;
+  el.appendChild(fly);
+  const dx = b.left + b.width / 2 - a.left - a.width / 2, dy = b.top + b.height / 2 - a.top - a.height / 2, s = b.width / a.width;
+  card.animate([{ opacity: 0 }, { opacity: 0, offset: 0.85 }, { opacity: 1 }], { duration: 480 });
+  const end = () => fly.remove();
+  fly.animate([
+    { transform: 'none', opacity: 1, easing: 'cubic-bezier(.3,0,.5,1)' },
+    { transform: `translate(${dx * 0.3}px,${Math.min(dy * 0.15, 0) - 24}px) scale(${1 + (s - 1) * 0.4})`, opacity: 1, offset: 0.4, easing: 'cubic-bezier(.5,0,.7,1)' },
+    { transform: `translate(${dx}px,${dy}px) scale(${s})`, opacity: 1 },
+  ], { duration: 480 }).finished.then(end, end);
+}
+function dock() {
+  const d = $('.in-dock', el), hand = loved.slice(-5), mid = (hand.length - 1) / 2;
+  d.classList.toggle('on', loved.length > 0);
+  if (!loved.length && !busy) { $('.in-fan', el).innerHTML = ''; return; }
+  const fan = $('.in-fan', el);
+  [...fan.children].forEach((c) => { if (!hand.includes(c.dataset.id)) c.remove(); });
+  hand.forEach((id, i) => {
+    let c = [...fan.children].find((n) => n.dataset.id === id);
+    if (!c) { c = document.createElement('img'); c.dataset.id = id; c.alt = ''; c.crossOrigin = 'anonymous'; c.src = pool.find((p) => p.it.id === id).src; c.title = 'Remove'; fan.appendChild(c); }
+    c.style.setProperty('--r', `${(i - mid) * 8}deg`); c.style.setProperty('--x', `${(i - mid) * 34}px`); c.style.setProperty('--y', `${Math.abs(i - mid) ** 2 * 3}px`);
+  });
+  const n = $('.in-n', el);
+  n.textContent = loved.length;
+}
+
+/* ---------- what the agent gets ---------- */
+function brief(list) {
+  return `Use ${list.length === 1 ? 'this visual reference' : `these ${list.length} visual references`}. Open each image and look at layout, type, colour and motion.\n\n` + list.map((p, i) => {
+    const { it } = p, img = new URL(p.src.replace(/&amp;/g, '&'), location.href).href, own = (it.summary || (it.type !== 'person' && it.body) || '').trim();
+    return [`${i + 1}. ${it.title || 'Untitled'}`, `   Image: ${img}`, x.isHttps(it.url) ? `   Link: ${it.url}` : '', own && own !== it.title && own.length < 400 ? `   Why I saved it: ${own.replace(/\s+/g, ' ')}` : ''].filter(Boolean).join('\n');
+  }).join('\n\n');
+}
+
+/* ---------- the pull: each picture is a soft mesh, so it stretches as it goes in ---------- */
+const VS = `attribute vec2 uv; uniform vec2 res,from,fromS,to,toS,hole; uniform float a,rot,b; varying vec2 v; varying float q;
+vec2 turn(vec2 p,float t){float c=cos(t),s=sin(t);return vec2(p.x*c-p.y*s,p.x*s+p.y*c);}
+void main(){ v=uv; vec2 size=mix(fromS,toS,a), c=mix(from,to,a); vec2 p=c+turn((uv-.5)*size,rot*a);
+ // Corners nearest the button leave first, which is what draws the picture out into a tail
+ float reach=length(c-hole)+length(size)*.5; float w=clamp(length(p-hole)/max(reach,1.),0.,1.);
+ q=clamp(b*1.75-w*.75,0.,1.); q=q*q*(1.6-.6*q);
+ p=hole+turn(p-hole,q*1.9)*(1.-q);
+ gl_Position=vec4(p/res*vec2(2.,-2.)+vec2(-1.,1.),0.,1.); }`;
+const FS = `precision mediump float; uniform sampler2D tex; uniform vec2 px; uniform float fade,r; varying vec2 v; varying float q;
+void main(){ vec2 d=abs(v-.5)*px-(px*.5-r); float e=length(max(d,0.))-r; float m=1.-smoothstep(-1.,.6,e);
+ vec3 c=texture2D(tex,v).rgb; c=mix(c,vec3(1.),q*q*.35); float o=m*fade*(1.-smoothstep(.9,1.,q)); gl_FragColor=vec4(c*o,o); }`;
+function makeGL(canvas) {
+  const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true });
+  if (!gl) return null;
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); gl.useProgram(pr);
+  const N = 22, pts = [];
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const q = (a, b) => pts.push(a / N, b / N); q(i, j); q(i + 1, j); q(i, j + 1); q(i, j + 1); q(i + 1, j); q(i + 1, j + 1); }
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.STATIC_DRAW);
+  const at = gl.getAttribLocation(pr, 'uv'); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  const u = {}; for (const n of ['res', 'from', 'fromS', 'to', 'toS', 'hole', 'a', 'rot', 'b', 'px', 'fade', 'r']) u[n] = gl.getUniformLocation(pr, n);
+  return { gl, u, count: pts.length / 2 };
+}
+const loadImg = (src) => new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = no; i.src = src.replace(/&amp;/g, '&'); });
+// Shrinks a picture for the animation and finds a colour from it for the ripple
+function shrink(img) {
+  const s = Math.min(1, 720 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const k = document.createElement('canvas'); k.width = k.height = 12;
+  const g = k.getContext('2d'); g.drawImage(c, 0, 0, 12, 12);
+  const d = g.getImageData(0, 0, 12, 12).data;
+  let best = [225, 225, 225], top = 22;
+  for (let i = 0; i < d.length; i += 4) { const sat = Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]); if (sat > top) { top = sat; best = [d[i], d[i + 1], d[i + 2]]; } }
+  const lift = 235 / Math.max(...best, 1);
+  return { c, color: `rgb(${best.map((v) => Math.round(Math.min(255, v * lift))).join(',')})` };
+}
+function ring(color, big) {
+  const r = document.createElement('i');
+  r.style.borderColor = color;
+  $('.in-rings', el).appendChild(r);
+  const end = () => r.remove();
+  r.animate([{ transform: 'scale(1)', opacity: big ? 0.9 : 0.75 }, { transform: big ? 'scale(3.4,7)' : 'scale(1.7,2.9)', opacity: 0 }], { duration: big ? 900 : 620, easing: 'cubic-bezier(.1,.7,.3,1)' }).finished.then(end, end);
+}
+async function pull(list) {
+  const W = innerWidth, H = innerHeight, cv = $('.in-gl', el), dpr = Math.min(2, devicePixelRatio || 1);
+  const air = list.slice(-MAX_FLY);
+  const view = { top: 60, bottom: H };
+  // Where each one starts: its tile if you can see it, otherwise the hand behind the button
+  const fan = $('.in-send', el).getBoundingClientRect(), hx = fan.left + fan.width / 2, hy = fan.top - 20;
+  const ready = (await Promise.all(air.map(async (p) => { try { return { p, img: shrink(await loadImg(p.src)) }; } catch { return null; } }))).filter(Boolean);
+  const kit = el._kit || (el._kit = makeGL(cv));
+  if (!kit || !ready.length) throw new Error('no picture animation');
+  const { gl, u, count } = kit, n = ready.length, cx = W / 2, cy = H / 2;
+  cv.width = W * dpr; cv.height = H * dpr; gl.viewport(0, 0, cv.width, cv.height);
+  const box = clamp(300 - n * 11, 116, Math.min(250, W * 0.3)), rx = Math.min(W * 0.34, 560), ry = H * 0.31;
+  const set = ready.map(({ p, img }, i) => {
+    const tile = $(`.in-tile[data-id="${CSS.escape(p.it.id)}"]`, el), r = tile && $('img', tile).getBoundingClientRect(), seen = r && r.width && r.bottom > view.top && r.top < view.bottom;
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img.c);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    const ar = img.c.width / img.c.height, k = box / Math.sqrt(ar * 1.0) , size = ar > 1 ? [box, box / ar] : [k * ar * 0.9, k * 0.9];
+    return { t, color: img.color, size, seen, tile, from: seen ? [r.left + r.width / 2, r.top + r.height / 2] : [hx, hy], fromS: seen ? [r.width, r.height] : [size[0] * 0.3, size[1] * 0.3], ang: (i / n) * Math.PI * 2 - Math.PI / 2, tilt: ((i * 37) % 11 - 5) * 0.035, hit: false };
+  });
+  set.forEach((s) => { if (s.seen) s.tile.classList.add('away'); });
+  el.classList.add('sending');
+  const button = $('.in-send', el), dockEl = $('.in-dock', el);
+  dockEl.style.setProperty('--lift', `${cy - (fan.top + fan.height / 2)}px`);
+  const GATHER = 760, HOLD = 260, EACH = 640, GAP = n > 1 ? Math.min(120, 1000 / (n - 1)) : 0, t0 = performance.now();
+  let kick = 0, kickV = 0, last = t0, left = list.length;
+  await new Promise((done) => {
+    const frame = (now) => {
+      const t = now - t0, dt = Math.min(0.032, (now - last) / 1000); last = now;
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      // The circle turns slowly at first, then winds up as the button starts pulling
+      const spin = t * 0.00022 + Math.pow(Math.max(0, t - GATHER * 0.6) / 1000, 2) * 0.5;
+      let open = 0;
+      gl.uniform2f(u.res, W, H); gl.uniform2f(u.hole, cx, cy);
+      set.forEach((s, i) => {
+        const g = clamp((t - i * 16) / GATHER, 0, 1), a = 1 - Math.pow(1 - g, 4), b = clamp((t - GATHER - HOLD - i * GAP) / EACH, 0, 1);
+        if (b >= 0.86 && !s.hit) { s.hit = true; kickV += 3.6; ring(s.color); left = Math.max(0, left - 1); $('.in-n', el).textContent = i === n - 1 ? 0 : left; }
+        if (b >= 1) return;
+        open++;
+        const th = s.ang + spin;
+        gl.bindTexture(gl.TEXTURE_2D, s.t);
+        gl.uniform2f(u.from, ...s.from); gl.uniform2f(u.fromS, ...s.fromS);
+        gl.uniform2f(u.to, cx + Math.cos(th) * rx, cy + Math.sin(th) * ry); gl.uniform2f(u.toS, ...s.size);
+        gl.uniform1f(u.a, a); gl.uniform1f(u.rot, s.tilt); gl.uniform1f(u.b, b);
+        gl.uniform2f(u.px, s.fromS[0] + (s.size[0] - s.fromS[0]) * a, s.fromS[1] + (s.size[1] - s.fromS[1]) * a); gl.uniform1f(u.r, 10); gl.uniform1f(u.fade, s.seen ? 1 : clamp(g * 6, 0, 1));
+        gl.drawArrays(gl.TRIANGLES, 0, count);
+      });
+      // The button swells a little with each one it takes
+      kickV += (-kick * 420 - kickV * 20) * dt; kick += kickV * dt;
+      button.style.scale = (1 + clamp(kick, -0.1, 0.28)).toFixed(4);
+      if (open && isOpen) requestAnimationFrame(frame); else done();
+    };
+    requestAnimationFrame(frame);
+  });
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  set.forEach((s) => gl.deleteTexture(s.t));
+  button.style.scale = '';
+}
+async function send() {
+  if (busy || !loved.length) return;
+  const list = loved.map((id) => pool.find((p) => p.it.id === id)).filter(Boolean), d = $('.in-dock', el), b = $('.in-send', el);
+  busy = true;
+  try { await navigator.clipboard.writeText(brief(list)); } catch { busy = false; x.toast('Couldn’t copy. Allow clipboard access and try again'); return; }
+  // Fix the width so the button can close to a dot and open again as "Sent"
+  const w = b.offsetWidth, wide = $('.in-b', b).offsetWidth + 2;
+  b.style.width = `${w}px`;
+  if (!still()) { try { await pull(list); } catch { el.classList.add('sending'); } } else el.classList.add('sending');
+  if (!isOpen) return reset();
+  b.style.width = `${b.offsetHeight}px`; b.classList.add('shut');
+  await wait(still() ? 0 : 230);
+  ring('#ffffff', true);
+  b.classList.add('sent'); b.style.width = `${wide}px`;
+  $('.in-live', el).textContent = 'Sent to agent. Copied, paste it in your agent';
+  loved.length = 0;
+  el.querySelectorAll('.in-tile').forEach((t) => t.setAttribute('aria-pressed', 'false'));
+  await wait(2300);
+  el.classList.remove('sending'); el.classList.add('leaving');
+  await wait(still() ? 0 : 420);
+  reset();
+}
+function reset() {
+  busy = false;
+  const b = $('.in-send', el);
+  el.classList.remove('sending', 'leaving');
+  b.classList.remove('shut', 'sent'); b.style.width = ''; b.style.scale = '';
+  $('.in-live', el).textContent = '';
+  el.querySelectorAll('.away').forEach((t) => t.classList.remove('away'));
+  dock();
+}
+
+/* ---------- keys, open and close ---------- */
+document.addEventListener('keydown', (e) => {
+  if (!isOpen || !$('#gate').hidden) return;
+  const on = document.activeElement, k = e.key;
+  if (e.metaKey || e.ctrlKey || e.altKey) { if (k.toLowerCase() === 'k') { e.preventDefault(); e.stopImmediatePropagation(); } return; }
+  e.stopImmediatePropagation();
+  if (busy) { e.preventDefault(); return; }
+  if (k === 'Tab') {
+    const f = [...el.querySelectorAll('button')].filter((n) => n.offsetParent && getComputedStyle(n).visibility !== 'hidden'), i = f.indexOf(on);
+    e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus(); return;
+  }
+  if (k === 'Escape') close();
+  else if (k === 'ArrowRight') show(page + 1);
+  else if (k === 'ArrowLeft') show(page - 1);
+  else if (/^[1-9]$/.test(k) && pages[k - 1]) show(k - 1);
+  else if (k === 'Enter' && !(on && on.matches('button') && el.contains(on))) send();
+  else return;
+  e.preventDefault();
+}, true);
+export function initInspo(helpers) { x = helpers; }
+export function openInspo() {
+  if (isOpen || !x) return;
+  if (!el) build();
+  isOpen = true; el.hidden = false; el.classList.remove('closing');
+  document.documentElement.classList.add('in-on');
+  gather();
+  for (let i = loved.length - 1; i >= 0; i--) if (!pool.some((p) => p.it.id === loved[i])) loved.splice(i, 1);
+  if (document.activeElement) document.activeElement.blur();
+  page = 0; show(0); dock();
+}
+export function closeInspo() { if (isOpen) close(true); }
+function close(fromHash) {
+  isOpen = false;
+  document.documentElement.classList.remove('in-on');
+  el.classList.add('closing');
+  setTimeout(() => { if (!isOpen) el.hidden = true; }, still() ? 0 : 180);
+  if (fromHash !== true) x.closed();
+}
