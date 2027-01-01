@@ -2275,8 +2275,9 @@ addEventListener('hashchange', () => { if (location.hash === '#inspo') { if (loa
 
 /* ---------- inspo (inspo.js) ---------- */
 initInspo({ esc, I, safeSrc, isHttps, fchain, inFolders, toast, items: () => items, closed: setHash, savePicks: (body) => (canEdit() ? api('/api/picks', { method: 'POST', body }) : Promise.reject(new Error('view only'))) });
+let wantInspo = false; // pressed before the library had loaded: opens as soon as it has
 function startInspo() {
-  if (!loaded) return;
+  if (!loaded) { wantInspo = true; return; }
   if (openId) closeDetail();
   try { history.replaceState(null, '', '#inspo'); } catch {}
   openInspo();
@@ -2311,7 +2312,7 @@ async function boot() {
 }
 const bootInspo = location.hash === '#inspo';
 readHash();
-boot().then(() => { if (bootInspo && loaded) startInspo(); });
+boot().then(() => { if ((bootInspo || wantInspo) && loaded) startInspo(); });
 
 /* ---------- glass orb cursor (mouse and trackpad only) ---------- */
 if (matchMedia('(pointer: fine)').matches && matchMedia('(hover: hover)').matches) {
