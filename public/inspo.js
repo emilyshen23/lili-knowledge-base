@@ -36,7 +36,7 @@ function build() {
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-modal', 'true');
   el.setAttribute('aria-label', 'Inspo');
-  el.innerHTML = `<header class="in-top"><button type="button" class="in-x" data-in="close" aria-label="Close" title="Close (Esc)">${x.I('x')}</button><nav class="in-tabs" aria-label="Pages"></nav></header>
+  el.innerHTML = `<header class="in-top"><div class="brand in-brand"><div class="logo">E</div><div class="mode" role="group" aria-label="View"><button type="button" data-in="close" aria-pressed="false" title="Library (Esc)">Library</button><button type="button" aria-pressed="true">Inspo</button></div></div><nav class="in-tabs" aria-label="Pages"></nav></header>
   <div class="in-scroll"><div class="in-wall"></div></div>
   <div class="in-dim"></div>
   <canvas class="in-gl" aria-hidden="true"></canvas>
@@ -59,7 +59,7 @@ const columns = () => clamp(Math.round((innerWidth - 40) / 360), 2, 5);
 function plant(all, cols) {
   const put = PLANTED.map((id) => all.find((p) => p.it.id === id)).filter(Boolean), list = all.filter((p) => !put.includes(p));
   const row = Math.floor((innerHeight - 64) / (((innerWidth - 40) / cols) * 0.63 + 12));
-  const spots = [row * cols + 1, row * cols + Math.min(cols, 4) - 1, (row + 1) * cols + (cols > 2 ? 2 : 0)].sort((a, b) => a - b);
+  const spots = [row * cols + 1, row * cols + Math.min(cols, 4) - 1, (cols > 2 ? row : row + 1) * cols + (cols > 2 ? 2 : 0)].sort((a, b) => a - b);
   put.forEach((p, i) => list.splice(Math.min(spots[i], list.length), 0, p));
   return list;
 }
@@ -74,6 +74,22 @@ function show(i) {
   wall.innerHTML = stacks.map((h) => `<div class="in-col">${h}</div>`).join('');
   wall.style.setProperty('--from', back ? '-26px' : '26px');
   $('.in-scroll', el).scrollTop = 0;
+  settle(wall);
+}
+// Pictures come in all heights, so once they've loaded, slide the placed ones within their
+// columns until they all sit just past the first screen. Nothing on screen moves.
+async function settle(wall) {
+  const line = innerHeight * 1.02, tiles = [...wall.querySelectorAll('.in-tile')].filter((t) => t.offsetTop < line * 2.2);
+  await Promise.all(tiles.map((t) => $('img', t).decode().catch(() => {})));
+  if (!wall.isConnected || !wall.contains(tiles[0]) || $('.in-scroll', el).scrollTop > 40) return;
+  for (const id of PLANTED) {
+    const t = $(`.in-tile[data-id="${id}"]`, wall);
+    if (!t) continue;
+    const col = t.parentElement;
+    let y = 64, before = null;
+    for (const o of [...col.children].filter((c) => c !== t)) { if (y >= line) { before = o; break; } y += o.offsetHeight + 12; }
+    if (t.nextElementSibling !== before) col.insertBefore(t, before);
+  }
 }
 
 /* ---------- heart ---------- */

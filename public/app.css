@@ -808,9 +808,7 @@ html.in-on .toast { z-index: 110; }
 .in[hidden] { display: none; }
 .in.closing { animation: fade-out .18s ease-in forwards; }
 .in-top { position: absolute; inset: 0 0 auto; z-index: 3; height: 64px; display: flex; align-items: center; justify-content: center; background: var(--bg); transition: opacity .3s; }
-.in-x { position: absolute; left: 20px; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: var(--mute); }
-.in-x:hover { background: #1c1c1c; color: var(--ink); }
-.in-x svg { width: 18px; height: 18px; }
+.in-brand { position: absolute; left: 10px; top: 14px; }
 .in-tabs { display: flex; gap: 2px; max-width: calc(100vw - 128px); overflow-x: auto; scrollbar-width: none; }
 .in-tabs button { flex: none; padding: 7px 14px; border-radius: 99px; color: var(--mute); font-size: 15px; transition: color .15s; }
 .in-tabs button:hover { color: var(--ink); }
@@ -856,5 +854,18 @@ html.in-on .toast { z-index: 110; }
 .in-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .in.sending .in-dim { opacity: .45; }
 .in.sending .in-fan, .in.leaving .in-fan { opacity: 0; }
-@media (max-width: 640px) { .in-wall { gap: 8px; } .in-scroll { padding: 4px 10px 190px; } .in-tile { margin-bottom: 8px; } .in-top { justify-content: flex-start; padding-left: 60px; } .in-x { left: 12px; } .in-tabs { max-width: none; } }
+@media (max-width: 640px) { .in-wall { gap: 8px; } .in-scroll { padding: 4px 10px 190px; } .in-tile { margin-bottom: 8px; } .in-top { height: 108px; align-items: flex-end; justify-content: flex-start; padding: 0 10px 8px; } .in-scroll { inset: 108px 0 0; } .in-tabs { max-width: none; } }
 @media (prefers-reduced-motion: reduce) { .in, .in.closing, .in-tile { animation: none; } .in * { transition-duration: .01s !important; transition-delay: 0s !important; } }
+
+/* Library / Inspo toggle: sits in the same spot on both views, so switching feels in place */
+.mode { position: relative; display: grid; grid-template-columns: 1fr 1fr; width: 156px; padding: 3px; border-radius: 99px; background: #1d1d1d; font-size: 13.5px; font-weight: 500; }
+.mode::before { content: ''; position: absolute; left: 3px; top: 3px; bottom: 3px; width: calc(50% - 3px); border-radius: 99px; background: var(--ink); transition: transform .26s cubic-bezier(.2, .8, .2, 1); }
+.mode button { position: relative; height: 28px; border-radius: 99px; color: var(--mute); transition: color .18s; }
+.mode button:hover { color: var(--ink); }
+.mode button[aria-pressed=true] { color: var(--bg); }
+.in .mode::before { transform: translateX(100%); animation: mode-in .3s cubic-bezier(.2, .8, .2, 1); }
+.in.closing .mode::before { transform: none; }
+.in.closing .mode button:first-child { color: var(--bg); }
+.in.closing .mode button:last-child { color: var(--mute); }
+@keyframes mode-in { from { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mode::before, .in .mode::before { transition: none; animation: none; } }

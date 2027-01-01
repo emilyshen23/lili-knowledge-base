@@ -4,7 +4,6 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const enc = encodeURIComponent;
 const P = {
-  heart: 'M12 20.3C7 16.4 3.5 13.2 3.5 9.2A4.6 4.6 0 0 1 12 6.8a4.6 4.6 0 0 1 8.5 2.4c0 4-3.5 7.2-8.5 11.1z',
   plus: 'M12 5v14M5 12h14', grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', inbox: 'M4 13h4l2 3h4l2-3h4M6 5h12l2 8v6H4v-6z',
   img: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01', book: 'M5 4h10a4 4 0 014 4v12H9a4 4 0 01-4-4zM9 4v16', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 20a8 8 0 0116 0',
   bulb: 'M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0012 3z', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
@@ -246,10 +245,9 @@ function renderSide() {
   if (a && (a.id === 'newF' || a.id === 'renF')) return;
   const c = (t) => items.filter((i) => inTab(i, t)).length;
   const rev = items.filter((i) => (i.status || 'review') === 'review').length, starred = items.filter((i) => i.star).length;
-  let h = `<div class="brand"><div class="logo">E</div>library</div>`;
+  let h = `<div class="brand"><div class="logo">E</div><div class="mode" role="group" aria-label="View"><button type="button" aria-pressed="true">Library</button><button type="button" data-act="inspo" aria-pressed="false" title="Inspo (H)">Inspo</button></div></div>`;
   h += `<button class="nav" data-act="add">${I('plus')}<span class="nm">Quick add</span><span class="kbd">⌘K</span></button>`;
   h += navBtn('data-goto="home"', 'home', 'Home', null, plainView() && st.view === 'home');
-  h += `<button class="nav" data-act="inspo">${I('heart')}<span class="nm">Inspo</span><span class="kbd">H</span></button>`;
   // These three are drop targets too: drag cards onto them to star or mark them
   h += `<div class="dropzone" data-drop="__todo">${navBtn('data-todo="1"', 'todo', 'To Do', items.filter((i) => i.todo).length, st.todo && !st.folder && !st.pat, 'todoI')}</div>`;
   h += `<div class="dropzone" data-drop="__star">${navBtn('data-star="1"', 'star', 'Review / Try out', starred, st.star && !st.folder && !st.pat, 'starI')}</div>`;
