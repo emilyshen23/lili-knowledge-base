@@ -1,8 +1,10 @@
 // Emily's library — front end. Talks to the /api routes; all data lives in Postgres + Vercel Blob.
+import { initLookback, openLookback, closeLookback } from './lookback.js';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const enc = encodeURIComponent;
 const P = {
+  back: 'M4 12a8 8 0 108-8 8 8 0 00-6.5 3.3M4 4v4h4M12 8v4l3 2',
   plus: 'M12 5v14M5 12h14', grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', inbox: 'M4 13h4l2 3h4l2-3h4M6 5h12l2 8v6H4v-6z',
   img: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01', book: 'M5 4h10a4 4 0 014 4v12H9a4 4 0 01-4-4zM9 4v16', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 20a8 8 0 0116 0',
   bulb: 'M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0012 3z', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
@@ -247,6 +249,7 @@ function renderSide() {
   let h = `<div class="brand"><div class="logo">E</div>library</div>`;
   h += `<button class="nav" data-act="add">${I('plus')}<span class="nm">Quick add</span><span class="kbd">⌘K</span></button>`;
   h += navBtn('data-goto="home"', 'home', 'Home', null, plainView() && st.view === 'home');
+  h += `<button class="nav" data-act="lookback">${I('back')}<span class="nm">Look back</span><span class="kbd">L</span></button>`;
   // These three are drop targets too: drag cards onto them to star or mark them
   h += `<div class="dropzone" data-drop="__todo">${navBtn('data-todo="1"', 'todo', 'To Do', items.filter((i) => i.todo).length, st.todo && !st.folder && !st.pat, 'todoI')}</div>`;
   h += `<div class="dropzone" data-drop="__star">${navBtn('data-star="1"', 'star', 'Review / Try out', starred, st.star && !st.folder && !st.pat, 'starI')}</div>`;
@@ -1746,6 +1749,7 @@ sideEl.addEventListener('click', async (e) => {
   if (!b) return;
   const d = b.dataset;
   if (d.act === 'add') { closeMenu(); return openAdd(); }
+  if (d.act === 'lookback') { closeMenu(); return startLookback(); }
   if (d.twist) {
     collapsed.has(d.twist) ? collapsed.delete(d.twist) : collapsed.add(d.twist);
     try { localStorage.setItem('folders-collapsed', JSON.stringify([...collapsed])); } catch {}
@@ -2201,6 +2205,7 @@ document.addEventListener('keydown', (e) => {
   const modal = $('#scrim').classList.contains('open') || !$('#keys').hidden;
   if (!typing && !modal && !e.metaKey && !e.ctrlKey && !e.altKey && loaded) {
     if (e.key === '?') { e.preventDefault(); return openKeys(); }
+    if (e.key === 'l' || e.key === 'L') { e.preventDefault(); return startLookback(); }
     if (e.key === '[') { e.preventDefault(); return toggleCollapseAll(); }
     if ((e.key === 'n' || e.key === 'N') && canEdit()) { e.preventDefault(); return openAdd(); }
     if (openId && (e.key === 'j' || e.key === 'ArrowDown')) { e.preventDefault(); return stepDetail(1); }
@@ -2257,7 +2262,20 @@ document.addEventListener('drop', (e) => {
   const links = linksIn(uris.join(' ') || e.dataTransfer.getData('text/plain'));
   if (links.length) quickSave(links);
 });
-addEventListener('hashchange', () => { readHash(); renderAll(); });
+addEventListener('hashchange', () => { if (location.hash === '#look-back') { if (loaded) openLookback(); return; } closeLookback(); readHash(); renderAll(); });
+
+/* ---------- look back (lookback.js) ---------- */
+initLookback({
+  esc, I, md, safeSrc, isHttps, fchain, inFolders, stripSpacing, toast, items: () => items,
+  closed: setHash,
+  show: (id) => { if (byId(id)) openDetail(id); },
+});
+function startLookback() {
+  if (!loaded) return;
+  if (openId) closeDetail();
+  try { history.replaceState(null, '', '#look-back'); } catch {}
+  openLookback();
+}
 
 /* ---------- start ---------- */
 async function refresh() {
@@ -2286,8 +2304,9 @@ async function boot() {
   try { await refresh(); }
   catch (e) { $('#grid').innerHTML = `<div class="empty"><b>Your library couldn’t load</b>${esc(e.message || '')}</div>`; }
 }
+const bootBack = location.hash === '#look-back';
 readHash();
-boot();
+boot().then(() => { if (bootBack && loaded) startLookback(); });
 
 /* ---------- glass orb cursor (mouse and trackpad only) ---------- */
 if (matchMedia('(pointer: fine)').matches && matchMedia('(hover: hover)').matches) {

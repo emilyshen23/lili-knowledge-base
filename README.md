@@ -26,6 +26,7 @@ wrong guesses are slowed down. "Log out" / "Owner log in" sit at the bottom of t
 ## Using it
 
 - **Home** shows your folders as cards with previews and subfolders, so you can go straight to what you need. **All items** is everything in one grid.
+- **Look back** (or press **L**) lays the library out as a card drawer, newest first. Scroll to flip back through time, click References, Tools or Learnings to filter, Enter to open a card, **P** to pull it out, and **C** to copy what you pulled as context for an AI agent. Notes about people never appear here.
 - **Screenshots** is a visual library: paste (⌘V) or drop images on that page and each one saves instantly. With an Anthropic key, Claude tags them (pattern, style, colours, app, text in the image) so search finds them later.
 - **⌘K** or paste anywhere: add links (one per line = one card each), screenshots, GIFs, screen recordings, or a whole doc (your build + QA workflow can go straight into a Workflow card).
 - **Vetted / To review**: whether you've actually looked through something. New saves start as To review.
@@ -53,6 +54,7 @@ public/            the front end. No framework, no build step
   index.html       page structure
   app.css          all styling (colours and fonts are variables at the top)
   app.js           everything the page does: rendering, quick add, drawer, cursor
+  lookback.js      the Look back card drawer
 api/               one serverless function per file, each exports GET/POST/PATCH/DELETE
   session.js       what's configured (Claude, storage)
   items.js         list everything, create an item
