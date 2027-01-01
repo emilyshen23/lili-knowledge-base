@@ -3,7 +3,7 @@
 import { json, fail, param, route } from '../lib/http.js';
 import { store } from '../lib/db.js';
 import { domain, folderChain } from '../lib/model.js';
-import { fetchMeta } from '../lib/meta.js';
+import { fetchMeta, postImage } from '../lib/meta.js';
 import { screenshot, keepImage, NO_SCREENSHOT } from '../lib/preview.js';
 import { deleteFiles } from '../lib/blob.js';
 
@@ -33,6 +33,7 @@ export const POST = route(async (request) => {
     if (step === 'og') {
       const page = await fetchMeta(item.url);
       if (page.image) url = await keepImage(page.image, `${id}-og`);
+      if (!url) { const img = await postImage(item.url); if (img) url = await keepImage(img, `${id}-og`); }
       if (url) source = 'og';
     } else {
       const shot = await screenshot(item.url);
